@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <title>CSS Studio</title>
+  <link rel="stylesheet" href="/styles.css"/>
+  <link rel="stylesheet" href="/public/patch.runtime.css"/>
+</head>
+<body>
+  <div id="app">
+    <header id="topbar" class="topbar hidden">
+      <div class="left">
+        <button id="langBtn" class="pill">EN</button>
+        <div id="langMenu" class="menu hidden"></div>
+      </div>
+      <div class="center">
+        <div class="brand">CSS STUDIO</div>
+      </div>
+      <div class="right">
+        <button id="userBtn" class="pill">Login</button>
+        <div id="userMenu" class="menu hidden"></div>
+      </div>
+    </header>
+
+    <main id="stage" class="stage">
+      <div id="logoWrap" class="logoWrap">
+        <div id="logoGlow" class="logoGlow"></div>
+        <div id="logo" class="logo">
+          <div class="logoText">CSS</div>
+          <div class="logoSub">STUDIO</div>
+        </div>
+        <div id="slogan" class="slogan">Say “CSS”, witness the miracle.</div>
+      </div>
+
+      <!-- Central panel host (must be centered; never behind menu) -->
+      <div id="panelHost" class="panelHost hidden"></div>
+    </main>
+
+    <!-- mic modal -->
+    <div id="micModal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modalCard">
+        <div class="modalTitle" id="micTitle">Microphone</div>
+        <div class="modalBody" id="micBody">To use the wake word and live creation, please allow microphone access.</div>
+        <div class="modalActions">
+          <button id="micLater" class="btn ghost">Later</button>
+          <button id="micAllow" class="btn">Enable microphone</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script src="/public/patch.runtime.js"></script>
+</body>
+</html>

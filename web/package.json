@@ -1,0 +1,8 @@
+{
+  "name": "cssstudio",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.cjs",
+  "scripts": { "start": "node server.cjs" },
+  "dependencies": { "cookie-parser": "^1.4.6", "express": "^4.19.2" }
+}

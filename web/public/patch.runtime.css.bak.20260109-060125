@@ -1,0 +1,281 @@
+/* CSS Studio Runtime Patch v1.2 (iOS2026 glass) */
+
+/* ---- tokens (defaults; will be overridden by JS applying /api/settings) ---- */
+:root{
+  --glass-blur: 18px;
+  --glass-sat: 1.35;
+  --glass-alpha: 0.18;
+  --glass-border: 0.22;
+  --glass-highlight: 0.35;
+
+  --neon: #00ff66;
+  --neon2: #00ff3a;
+  --bg0: #050706;
+  --bg1: #07110b;
+
+  --radius: 18px;
+  --pill-radius: 999px;
+
+  --topbar-h: 56px;
+  --panel-gap: 14px;
+
+  --logo-w: 320px; /* computed by JS */
+  --orb: 0.25;     /* audio level 0..1 */
+  --orb-gain: 2.8; /* sensitivity */
+  --breath-sec: 2.8;
+  --shimmer-sec: 3.8;
+
+  --z-top: 9999;
+}
+
+/* ---- ensure topbar stays at top and never drops to bottom ---- */
+.topbar, header, .header{
+  position: fixed !important;
+  top: 12px !important;
+  left: 12px !important;
+  right: 12px !important;
+  z-index: var(--z-top) !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content: space-between !important;
+  pointer-events: none; /* only pills are clickable */
+}
+.topbar .left, .topbar .right, header .left, header .right, .header .left, .header .right{
+  display:flex !important;
+  gap: 10px !important;
+  align-items:center !important;
+  pointer-events: auto;
+}
+.pill{
+  border-radius: var(--pill-radius) !important;
+  padding: 10px 14px !important;
+  min-height: 40px;
+  background: rgba(255,255,255,var(--glass-alpha)) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) !important;
+  border: 1px solid rgba(255,255,255,var(--glass-border)) !important;
+  box-shadow:
+    0 10px 30px rgba(0,0,0,0.35),
+    0 0 0 1px rgba(0,0,0,0.25) inset;
+  color: rgba(255,255,255,0.92) !important;
+}
+
+/* ---- menus: anchored under buttons, not at bottom; never cover main content (auto-hidden by JS) ---- */
+.menu{
+  position: absolute !important;
+  top: calc(100% + 10px) !important;
+  left: 0 !important;
+  min-width: 220px;
+  max-width: min(92vw, 360px);
+  background: rgba(10,14,12,0.55) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) !important;
+  border: 1px solid rgba(255,255,255,var(--glass-border)) !important;
+  border-radius: var(--radius) !important;
+  padding: 10px !important;
+  box-shadow: 0 18px 55px rgba(0,0,0,0.45);
+  z-index: calc(var(--z-top) + 1) !important;
+}
+.menu.hidden{ display:none !important; }
+
+.menu .item{
+  display:flex;
+  align-items:center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 10px;
+  border-radius: 14px;
+  cursor: pointer;
+  user-select:none;
+  color: rgba(255,255,255,0.92);
+}
+.menu .item:hover{
+  background: rgba(255,255,255,0.10);
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.12) inset;
+}
+.menu .subtle{
+  opacity: 0.75;
+  font-size: 12px;
+}
+
+/* right menu align */
+.right{ position: relative !important; }
+.right .menu{ right: 0 !important; left: auto !important; }
+.left{ position: relative !important; }
+
+/* ---- page background safe defaults ---- */
+html, body{
+  background: radial-gradient(1200px 600px at 50% 40%, rgba(0,255,90,0.20), transparent 60%),
+              radial-gradient(900px 450px at 50% 55%, rgba(0,255,60,0.10), transparent 55%),
+              linear-gradient(180deg, var(--bg0), var(--bg1)) !important;
+}
+
+/* ---- iOS2026 glass logo orb ---- */
+#logo.logo{
+  width: var(--logo-w) !important;
+  aspect-ratio: 1 / 1;
+  margin: calc(var(--topbar-h) + 34px) auto 18px auto !important;
+  border-radius: 999px !important;
+  position: relative !important;
+  display:flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 35% 25%, rgba(255,255,255,0.35), rgba(255,255,255,0.06) 38%, rgba(0,0,0,0.12) 70%),
+              radial-gradient(circle at 50% 55%, rgba(0,255,90,0.30), rgba(0,255,90,0.10) 45%, rgba(0,0,0,0.55) 78%);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.9)) saturate(calc(var(--glass-sat) * 1.05));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.9)) saturate(calc(var(--glass-sat) * 1.05));
+  border: 1px solid rgba(255,255,255, var(--glass-border));
+  box-shadow:
+    0 40px 120px rgba(0,0,0,0.6),
+    0 0 calc(90px + 110px * var(--orb) * var(--orb-gain)) rgba(0,255,90,0.42),
+    0 0 calc(26px + 34px * var(--orb) * var(--orb-gain)) rgba(0,255,90,0.65);
+}
+#logo.logo::before{
+  content:" ";
+  position:absolute;
+  inset:-10%;
+  background:
+    radial-gradient(circle at 28% 22%, rgba(255,255,255,0.45), transparent 38%),
+    radial-gradient(circle at 72% 82%, rgba(255,255,255,0.18), transparent 40%),
+    radial-gradient(circle at 48% 58%, rgba(0,255,90,0.22), transparent 55%);
+  mix-blend-mode: screen;
+  opacity: 0.9;
+  filter: blur(0.5px);
+  pointer-events:none;
+  animation: css_glass_shimmer var(--shimmer-sec) ease-in-out infinite;
+}
+#logo.logo::after{
+  content:" ";
+  position:absolute;
+  inset:-22%;
+  border-radius: 999px;
+  background: radial-gradient(circle at 50% 55%, rgba(0,255,90,0.24), transparent 62%);
+  filter: blur(10px);
+  opacity: calc(0.35 + 0.55 * var(--orb) * var(--orb-gain));
+  pointer-events:none;
+  animation: css_breath var(--breath-sec) ease-in-out infinite;
+}
+
+@keyframes css_glass_shimmer{
+  0%{ transform: translate3d(-1%, -1%, 0) scale(1.00); opacity: 0.65; }
+  50%{ transform: translate3d(1%, 1%, 0) scale(1.02); opacity: 0.95; }
+  100%{ transform: translate3d(-1%, -1%, 0) scale(1.00); opacity: 0.65; }
+}
+@keyframes css_breath{
+  0%{ transform: scale(0.985); }
+  50%{ transform: scale(1.02); }
+  100%{ transform: scale(0.985); }
+}
+
+#logo .logoText{
+  font-size: clamp(44px, calc(var(--logo-w) / 5.4), 92px) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
+  color: rgba(255,255,255,0.96) !important;
+  text-shadow: 0 10px 30px rgba(0,0,0,0.55);
+}
+#logo .logoSub{
+  margin-top: 6px;
+  font-size: clamp(14px, calc(var(--logo-w) / 18), 22px) !important;
+  letter-spacing: 0.55em !important;
+  padding-left: 0.55em;
+  opacity: 0.85;
+  color: rgba(255,255,255,0.85) !important;
+}
+
+/* ---- iOS2026 Mic modal ---- */
+#cssMicModal{
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-top) + 50);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(0,0,0,0.38);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+#cssMicModal.show{ display:flex; }
+
+#cssMicModal .card{
+  width: min(520px, 94vw);
+  border-radius: 26px;
+  background: rgba(255,255,255,0.10);
+  border: 1px solid rgba(255,255,255,0.22);
+  box-shadow: 0 30px 120px rgba(0,0,0,0.55);
+  backdrop-filter: blur(calc(var(--glass-blur) * 1.15)) saturate(calc(var(--glass-sat) * 1.2));
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 1.15)) saturate(calc(var(--glass-sat) * 1.2));
+  padding: 18px;
+  position: relative;
+  overflow: hidden;
+}
+#cssMicModal .card::before{
+  content:'';
+  position:absolute;
+  inset:-20%;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(255,255,255,0.25), transparent 38%),
+    radial-gradient(circle at 65% 75%, rgba(0,255,90,0.20), transparent 55%);
+  mix-blend-mode: screen;
+  opacity: 0.8;
+  pointer-events:none;
+}
+#cssMicModal .row{
+  display:flex;
+  gap: 14px;
+  align-items:center;
+}
+#cssMicModal .micOrb{
+  width: 86px;
+  height: 86px;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 35% 25%, rgba(255,255,255,0.38), rgba(255,255,255,0.08) 45%, rgba(0,0,0,0.10) 75%),
+    radial-gradient(circle at 50% 55%, rgba(0,255,90,0.28), rgba(0,255,90,0.08) 55%, rgba(0,0,0,0.55) 82%);
+  border: 1px solid rgba(255,255,255,0.22);
+  box-shadow:
+    0 0 calc(22px + 26px * var(--orb) * var(--orb-gain)) rgba(0,255,90,0.45),
+    0 0 calc(8px + 18px * var(--orb) * var(--orb-gain)) rgba(0,255,90,0.75);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size: 34px;
+}
+#cssMicModal .title{
+  font-size: 18px;
+  font-weight: 650;
+  color: rgba(255,255,255,0.95);
+}
+#cssMicModal .desc{
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgba(255,255,255,0.78);
+  line-height: 1.35;
+}
+#cssMicModal .actions{
+  margin-top: 14px;
+  display:flex;
+  gap: 10px;
+  justify-content:flex-end;
+}
+#cssMicModal .btn{
+  border-radius: 999px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255,255,255,0.22);
+  background: rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.92);
+}
+#cssMicModal .btn.primary{
+  border-color: rgba(0,255,90,0.55);
+  box-shadow: 0 0 0 1px rgba(0,255,90,0.18) inset, 0 0 26px rgba(0,255,90,0.30);
+}
+
+/* Reduce motion respect (JS can set data-reduce-motion=1 on html) */
+html[data-reduce-motion='1'] *{
+  animation: none !important;
+  transition: none !important;
+}
+

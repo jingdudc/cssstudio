@@ -1,0 +1,316 @@
+{
+  "schemaVersion": "1.0.0",
+  "docType": "lyric_builder_doc",
+  "id": "lyr_01JH2XXXXXXX",
+  "ownerUserId": "usr_01JH2XXXXXXX",
+  "createdAt": "2026-01-07T00:00:00.000Z",
+  "updatedAt": "2026-01-07T00:00:00.000Z",
+
+  "meta": {
+    "title": "The Mount Hermon Oath",
+    "subtitle": "Act I · Scene I",
+    "language": "en",
+    "contentLanguage": "en",
+    "tags": ["dujing", "sacred", "enoch", "ritual", "epic"],
+    "nsfw": false
+  },
+
+  "template": {
+    "templateId": "dujing_10_part_sacred_lyric",
+    "templateName": "京典十节圣诗",
+    "templateVersion": "1.0.0",
+    "layout": {
+      "order": [
+        "verse_1",
+        "verse_2",
+        "chorus_1",
+        "verse_3",
+        "verse_4",
+        "chorus_2",
+        "bridge",
+        "chorus_3",
+        "chorus_4",
+        "outro"
+      ],
+      "sectionLabels": {
+        "verse_1": "Verse 1",
+        "verse_2": "Verse 2",
+        "chorus_1": "Chorus 1",
+        "verse_3": "Verse 3",
+        "verse_4": "Verse 4",
+        "chorus_2": "Chorus 2",
+        "bridge": "Bridge",
+        "chorus_3": "Chorus 3",
+        "chorus_4": "Chorus 4",
+        "outro": "Outro"
+      }
+    },
+    "constraints": {
+      "maxTotalChars": 5000,
+      "maxTitleChars": 80,
+      "maxStyleChars": 1000,
+      "perSection": {
+        "maxLines": 12,
+        "recommendedLines": 5,
+        "recommendedPattern": "4_en_plus_1_incantation"
+      }
+    }
+  },
+
+  "inputs": {
+    "promptSeed": {
+      "theme": "Ominous descent; oath on Mount Hermon; cosmic initiation",
+      "keywords": ["watchers", "oath", "hermon", "fire", "curse"],
+      "tone": "ritualistic, epic, ominous",
+      "era": "ancient-semitic-meets-futuristic",
+      "references": [
+        {
+          "label": "Book of Enoch 6:1–7:1",
+          "url": "https://en.wikipedia.org/wiki/Book_of_Enoch"
+        }
+      ]
+    },
+
+    "music": {
+      "styleText": "Ominous ritual ambient + ancient Semitic chant + deep subharmonic choir, slow build, stone percussion, shofar accents.",
+      "bpm": 68,
+      "keyHint": "Phrygian / Hijaz-like modes",
+      "vocals": {
+        "leadStyle": "low chant / liturgical cantillation",
+        "choir": "mass choir (simulated 200 voices)",
+        "language": "he"
+      },
+      "instruments": [
+        "shofar",
+        "frame drum",
+        "stone percussion",
+        "bent-neck lyre",
+        "drone synth"
+      ]
+    }
+  },
+
+  "sections": [
+    {
+      "id": "verse_1",
+      "type": "verse",
+      "title": "Verse 1",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "Upon Hermon, they came—", "lang": "en" },
+          { "t": "Not as stars,", "lang": "en" },
+          { "t": "But as fire", "lang": "en" },
+          { "t": "Wrapped in form.", "lang": "en" },
+          { "t": "שְׁבוּעָה עַל־חֶרְמוֹן", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "Whispered wind. Slow footfalls on stone. A single shofar moans."
+      },
+      "direction": {
+        "stage": "Dark mountain ridge; faint starlight collapses into a descending choir.",
+        "camera": "slow push-in",
+        "lighting": "cold blue + ember red",
+        "fx": ["dust", "low fog"]
+      },
+      "aiHints": {
+        "mood": ["ominous", "ritual"],
+        "intensity": 0.35
+      }
+    },
+
+    {
+      "id": "verse_2",
+      "type": "verse",
+      "title": "Verse 2",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "Samyaza…", "lang": "en" },
+          { "t": "Azazel…", "lang": "en" },
+          { "t": "Kokabiel…", "lang": "en" },
+          { "t": "Arakiel…", "lang": "en" },
+          { "t": "אָמֵן", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "Distant thunder. Names are spoken—each name an oath."
+      },
+      "direction": { "stage": "Names orbit in the air like burning sigils." },
+      "aiHints": { "mood": ["incantatory"], "intensity": 0.4 }
+    },
+
+    {
+      "id": "chorus_1",
+      "type": "chorus",
+      "title": "Chorus 1",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "Let none turn back.", "lang": "en" },
+          { "t": "Let none stand alone.", "lang": "en" },
+          { "t": "We descend as one—", "lang": "en" },
+          { "t": "We burn as oath.", "lang": "en" },
+          { "t": "כֵּן יְהִי", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "Voices chant in unison—low, slow, binding syllables."
+      },
+      "direction": { "stage": "200 voices form a single shadow." },
+      "aiHints": { "mood": ["anthemic", "ritual"], "intensity": 0.55 }
+    },
+
+    {
+      "id": "verse_3",
+      "type": "verse",
+      "title": "Verse 3",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "He raised his voice,", "lang": "en" },
+          { "t": "But not to heaven.", "lang": "en" },
+          { "t": "He said:", "lang": "en" },
+          { "t": "“Let flesh be taken.”", "lang": "en" },
+          { "t": "קַח בָּשָׂר", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "Stone strikes echo. Drum pulses like heartbeats."
+      },
+      "direction": { "stage": "Azazel steps forward; the earth answers with a crack." },
+      "aiHints": { "mood": ["menacing"], "intensity": 0.6 }
+    },
+
+    {
+      "id": "verse_4",
+      "type": "verse",
+      "title": "Verse 4",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "The mountain shook.", "lang": "en" },
+          { "t": "The sky turned black.", "lang": "en" },
+          { "t": "The angels bled—", "lang": "en" },
+          { "t": "And did not look back.", "lang": "en" },
+          { "t": "אֵלִים בָּכָה", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "A female voice keens in the distance."
+      },
+      "direction": { "stage": "Wind recoils; a lament threads through the choir." },
+      "aiHints": { "mood": ["tragic"], "intensity": 0.5 }
+    },
+
+    {
+      "id": "chorus_2",
+      "type": "chorus",
+      "title": "Chorus 2",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "We swear it—", "lang": "en" },
+          { "t": "By light.", "lang": "en" },
+          { "t": "We bind it—", "lang": "en" },
+          { "t": "In fire.", "lang": "en" },
+          { "t": "בְּאוֹר וּבְאֵשׁ", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "The oath is sealed. The voices become a storm."
+      },
+      "direction": { "stage": "Shofar blast cuts the air." },
+      "aiHints": { "mood": ["sealed"], "intensity": 0.7 }
+    },
+
+    {
+      "id": "bridge",
+      "type": "bridge",
+      "title": "Bridge",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "From Heaven we fall—", "lang": "en" },
+          { "t": "Not to die,", "lang": "en" },
+          { "t": "But to teach.", "lang": "en" },
+          { "t": "To love. To rule.", "lang": "en" },
+          { "t": "נָפַלְנוּ לִמְשֹׁל", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "All instrumentation fades. 200 voices whisper as one."
+      },
+      "direction": { "stage": "Silence becomes a blade." },
+      "aiHints": { "mood": ["intimate"], "intensity": 0.35 }
+    },
+
+    {
+      "id": "chorus_3",
+      "type": "chorus",
+      "title": "Chorus 3",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "Samyaza.", "lang": "en" },
+          { "t": "Azazel.", "lang": "en" },
+          { "t": "We are the Watchers.", "lang": "en" },
+          { "t": "We are the Flame.", "lang": "en" },
+          { "t": "שׁוֹמְרִים", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "Names repeat, distorted—like a mantra in fire."
+      },
+      "direction": { "stage": "Sigils flare; choir turns metallic." },
+      "aiHints": { "mood": ["anthemic"], "intensity": 0.75 }
+    },
+
+    {
+      "id": "chorus_4",
+      "type": "chorus",
+      "title": "Chorus 4",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "He who breaks the pact—", "lang": "en" },
+          { "t": "Shall burn alone.", "lang": "en" },
+          { "t": "He who ascends—", "lang": "en" },
+          { "t": "Shall never be forgiven.", "lang": "en" },
+          { "t": "אָרוּר הַמֵּפֵר", "lang": "he", "role": "incantation" }
+        ],
+        "notes": "Final curse echoes; the vow becomes law."
+      },
+      "direction": { "stage": "Everything contracts into a single breath." },
+      "aiHints": { "mood": ["final"], "intensity": 0.85 }
+    },
+
+    {
+      "id": "outro",
+      "type": "outro",
+      "title": "Outro",
+      "enabled": true,
+      "locked": false,
+      "content": {
+        "lines": [
+          { "t": "…………………………", "lang": "en" },
+          { "t": "Haaaahhhhhhh…", "lang": "en" }
+        ],
+        "notes": "Low drone. All voices collapse to silence. Then, one breath."
+      },
+      "direction": { "stage": "Blackout." },
+      "aiHints": { "mood": ["void"], "intensity": 0.2 }
+    }
+  ],
+
+  "exports": {
+    "suno": {
+      "title": "The Mount Hermon Oath",
+      "style": "Ominous ritual ambient + ancient Semitic chant + subharmonic choir; shofar accents; slow build; stone percussion.",
+      "lyrics": "[Verse 1]\nUpon Hermon, they came—\nNot as stars,\nBut as fire\nWrapped in form.\nשְׁבוּעָה עַל־חֶרְמוֹן\n\n[Verse 2]\nSamyaza…\nAzazel…\nKokabiel…\nArakiel…\nאָמֵן\n\n[Chorus 1]\nLet none turn back.\nLet none stand alone.\nWe descend as one—\nWe burn as oath.\nכֵּן יְהִי\n\n[Verse 3]\nHe raised his voice,\nBut not to heaven.\nHe said:\n“Let flesh be taken.”\nקַח בָּשָׂר\n\n[Verse 4]\nThe mountain shook.\nThe sky turned black.\nThe angels bled—\nAnd did not look back.\nאֵלִים בָּכָה\n\n[Chorus 2]\nWe swear it—\nBy light.\nWe bind it—\nIn fire.\nבְּאוֹר וּבְאֵשׁ\n\n[Bridge]\nFrom Heaven we fall—\nNot to die,\nBut to teach.\nTo love. To rule.\nנָפַלְנוּ לִמְשֹׁל\n\n[Chorus 3]\nSamyaza.\nAzazel.\nWe are the Watchers.\nWe are the Flame.\nשׁוֹמְרִים\n\n[Chorus 4]\nHe who breaks the pact—\nShall burn alone.\nHe who ascends—\nShall never be forgiven.\nאָרוּר הַמֵּפֵר\n\n[Outro]\n…………………………\nHaaaahhhhhhh…"
+    }
+  },
+
+  "uiState": {
+    "activeSectionId": "verse_1",
+    "panel": {
+      "leftNavCollapsed": false,
+      "showStageDirections": true,
+      "showIncantationHelper": true
+    }
+  }
+}

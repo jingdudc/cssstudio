@@ -1,0 +1,38 @@
+# === System ===
+.DS_Store
+Thumbs.db
+
+# === Logs ===
+logs/
+*.log
+
+# === Environment / Secrets ===
+.env
+.env.*
+*.key
+*.pem
+*.crt
+
+# === Node / JS ===
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# === Builds ===
+dist/
+build/
+.out/
+.next/
+
+# === Mobile ===
+ios/Pods/
+android/.gradle/
+android/app/build/
+
+# === IDE ===
+.vscode/
+.idea/
+
+# === OS / Temp ===
+tmp/
+.cache/

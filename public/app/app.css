@@ -1,0 +1,190 @@
+:root{
+  --bg:#070a0b;
+  --txt:rgba(255,255,255,.92);
+  --mut:rgba(255,255,255,.70);
+  --line:rgba(255,255,255,.14);
+  --green:#00ff3a;
+
+  --discSize: 280px;
+  --haloA: 18px;
+  --breath: 2.1s;      /* 更紧迫 */
+  --breathScale: 1.10; /* 更沉重 */
+}
+
+*{ box-sizing:border-box; }
+html,body{ height:100%; }
+body{
+  margin:0;
+  overflow:hidden;
+  color:var(--txt);
+  font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+  background: radial-gradient(1200px 900px at 50% 45%, #061018 0%, var(--bg) 60%, #030405 100%);
+}
+
+#bgParticles{
+  position:fixed; inset:0;
+  width:100%; height:100%;
+  display:block;
+  pointer-events:none;
+  opacity:.9;
+}
+
+/* topbar */
+.topbar{
+  position:fixed; left:0; right:0; top:0;
+  z-index:20;
+  display:flex; align-items:center; gap:12px;
+  padding:10px 14px;
+  background: linear-gradient(to bottom, rgba(0,0,0,.55), rgba(0,0,0,0));
+}
+.topbar__left,.topbar__right{ position:relative; display:flex; gap:10px; align-items:center; }
+.topbar__center{ flex:1; display:flex; justify-content:center; pointer-events:none; }
+.brandCenter{ opacity:.88; font-weight:700; letter-spacing:.06em; }
+.brandCenter.hidden{ display:none; }
+
+.pill{
+  border:1px solid var(--line);
+  border-radius:999px;
+  background: rgba(10,14,16,.72);
+  color:var(--txt);
+  padding:8px 10px;
+  cursor:pointer;
+  display:flex; align-items:center; gap:8px;
+  box-shadow:0 10px 30px rgba(0,0,0,.35);
+}
+.pill:hover{ border-color: rgba(255,255,255,.24); }
+.chev{ opacity:.8; }
+
+.flag{
+  width:18px; height:18px;
+  display:inline-grid;
+  place-items:center;
+  border-radius:4px;
+  font-size:16px;
+  line-height:18px;
+}
+.flag[data-code="en"]::before{ content:"🇺🇸"; }
+.flag[data-code="zh"]::before{ content:"🇨🇳"; }
+
+.menu{
+  position:absolute;
+  top:44px;
+  right:0;
+  min-width:240px;
+  padding:8px;
+  border-radius:14px;
+  border:1px solid var(--line);
+  background: linear-gradient(180deg, rgba(12,16,19,.96), rgba(6,8,10,.92));
+  box-shadow:0 18px 60px rgba(0,0,0,.55);
+}
+.topbar__left .menu{ left:0; right:auto; }
+.menu.hidden{ display:none; }
+
+.mi{
+  width:100%;
+  border:0;
+  background:transparent;
+  color:var(--txt);
+  padding:10px 10px;
+  border-radius:10px;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  white-space:nowrap;
+}
+.mi:hover{ background: rgba(255,255,255,.06); }
+.sep{ height:1px; background: rgba(255,255,255,.10); margin:8px 4px; }
+.k{ opacity:.7; }
+
+/* stage */
+.stage{
+  position:relative;
+  height:100%;
+  display:grid;
+  place-items:center;
+  padding-top:24px;
+}
+.hero{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:18px;
+  transform: translateY(6px);
+}
+
+.disc{
+  position:relative;
+  width: var(--discSize);
+  height: var(--discSize);
+  border-radius:9999px;
+  background: radial-gradient(circle at 45% 35%,
+    rgba(0,255,58,.22) 0%,
+    rgba(0,80,22,.18) 22%,
+    rgba(0,0,0,.88) 62%,
+    rgba(0,0,0,.94) 100%);
+  display:grid;
+  place-items:center;
+  box-shadow:
+    0 0 calc(var(--haloA)*1.2) rgba(0,255,58,.55),
+    0 0 calc(var(--haloA)*3.2) rgba(0,255,58,.28),
+    0 0 calc(var(--haloA)*6.2) rgba(0,255,58,.16);
+}
+
+.halo{
+  position:absolute;
+  inset:-12px;
+  border-radius:9999px;
+  background: radial-gradient(circle at 50% 50%,
+    rgba(0,255,58,.10) 0%,
+    rgba(0,255,58,.06) 45%,
+    rgba(0,0,0,0) 70%);
+  filter: blur(10px);
+  animation: breath var(--breath) cubic-bezier(.2,.0,.2,1) infinite;
+}
+
+.logoText{ text-align:center; }
+.logoName{
+  font-size:92px;
+  font-weight:800;
+  letter-spacing:.12em;
+  text-shadow:0 0 26px rgba(0,255,58,.18);
+  animation: textBreath var(--breath) cubic-bezier(.2,.0,.2,1) infinite;
+}
+.logoSub{
+  margin-top:8px;
+  font-size:18px;
+  letter-spacing:.42em;
+  opacity:.86;
+}
+.tagline{
+  color:var(--mut);
+  font-size:16px;
+  letter-spacing:.06em;
+  text-align:center;
+  padding:0 18px;
+  max-width:760px;
+}
+
+@keyframes breath{
+  0%,100%{
+    transform: scale(1);
+    opacity:.92;
+    filter: blur(10px);
+  }
+  50%{
+    transform: scale(var(--breathScale));
+    opacity:1;
+    filter: blur(12px);
+  }
+}
+@keyframes textBreath{
+  0%,100%{ transform: scale(1); opacity: .96; }
+  50%{ transform: scale(1.03); opacity: 1; }
+}
+
+@media (max-width:520px){
+  :root{ --discSize: 230px; }
+  .logoName{ font-size:78px; }
+}

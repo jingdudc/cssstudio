@@ -1,0 +1,36 @@
+<section class="settings-block" id="settings-media">
+  <h3>Media</h3>
+
+  <label style="display:flex;gap:10px;align-items:center;">
+    <input type="checkbox" id="mediaAutoplay">
+    Enable autoplay
+  </label>
+
+  <div style="margin-top:8px;display:flex;gap:16px;flex-wrap:wrap;">
+    <label style="display:flex;gap:10px;align-items:center;">
+      <input type="checkbox" id="mediaAutoplayHome">
+      Autoplay on Home
+    </label>
+
+    <label style="display:flex;gap:10px;align-items:center;">
+      <input type="checkbox" id="mediaAutoplayWorks">
+      Autoplay on Works
+    </label>
+  </div>
+
+  <div style="margin-top:10px;">
+    <label>Playlist URL (mp3 / YouTube / SoundCloud)</label>
+    <input id="mediaPlaylistUrl" placeholder="https://..." style="width:100%;margin-top:6px;">
+    <div style="opacity:.7;font-size:12px;margin-top:6px;">
+      Tip: We will respect browser autoplay rules. If blocked, user can tap Play.
+    </div>
+  </div>
+
+  <div style="margin-top:10px;">
+    <label>Volume (0.0 - 1.0)</label>
+    <input id="mediaVolume" type="number" min="0" max="1" step="0.05" value="0.6" style="width:120px;margin-left:10px;">
+  </div>
+
+  <button id="mediaSaveBtn" style="margin-top:12px;">Save</button>
+  <span id="mediaSaveMsg" style="margin-left:10px;opacity:.75;"></span>
+</section>

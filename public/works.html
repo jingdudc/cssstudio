@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CSS Studio — Works</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;background:#070b09;color:#eafff1}
+    header{padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08);display:flex;gap:12px;align-items:center;justify-content:space-between}
+    a{color:#8dffb7;text-decoration:none}
+    .wrap{max-width:980px;margin:0 auto;padding:18px}
+    .hint{opacity:.75;font-size:13px;margin:10px 0 18px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+    .card{border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px;background:rgba(255,255,255,.03)}
+    .title{font-weight:700;margin:0 0 6px}
+    .meta{opacity:.75;font-size:12px;display:flex;gap:10px;flex-wrap:wrap}
+    .tags{margin-top:10px;display:flex;gap:6px;flex-wrap:wrap}
+    .tag{font-size:11px;opacity:.85;border:1px solid rgba(255,255,255,.12);padding:3px 8px;border-radius:999px}
+    .row{margin-top:12px;display:flex;gap:8px}
+    button{background:#10ff78;color:#00210f;border:0;border-radius:10px;padding:8px 10px;font-weight:700;cursor:pointer}
+    button.secondary{background:transparent;color:#eafff1;border:1px solid rgba(255,255,255,.14)}
+    button:disabled{opacity:.5;cursor:not-allowed}
+
+    /* drawer */
+    .drawerMask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none}
+    .drawer{position:fixed;top:0;right:-420px;width:420px;max-width:92vw;height:100vh;background:#07100b;border-left:1px solid rgba(255,255,255,.1);transition:right .22s ease; padding:14px}
+    .drawerMask.on{display:block}
+    .drawerMask.on .drawer{right:0}
+    .drawer h2{margin:8px 0 6px}
+    .desc{opacity:.85;font-size:13px;line-height:1.45}
+    .kv{margin:10px 0;opacity:.8;font-size:12px}
+    .toprow{display:flex;align-items:center;justify-content:space-between}
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;gap:10px;align-items:center">
+      <strong>CSS Studio</strong>
+      <span style="opacity:.65">/ Works</span>
+    </div>
+    <nav style="display:flex;gap:12px;align-items:center">
+      <a href="/">Home</a>
+      <a href="/#settings">Settings</a>
+    </nav>
+  </header>
+
+  <div class="wrap">
+    <div class="hint">
+      Works MVP (A9): list + detail + like. Later we’ll swap seed data → real user works.
+    </div>
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <div id="mask" class="drawerMask">
+    <div class="drawer">
+      <div class="toprow">
+        <strong>Work</strong>
+        <button class="secondary" id="closeBtn">Close</button>
+      </div>
+      <div id="detail"></div>
+    </div>
+  </div>
+
+  <script src="/works.js"></script>
+</body>
+</html>

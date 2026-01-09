@@ -1,0 +1,493 @@
+{
+  "version": 1,
+  "users": {
+    "c22a4ef34cc5cebb0d7a6f47": {
+      "id": "c22a4ef34cc5cebb0d7a6f47",
+      "oauthKey": "github:249597626",
+      "provider": "github",
+      "providerId": "249597626",
+      "email": "jingdudc@gmail.com",
+      "name": "jingdudc",
+      "avatar": "https://avatars.githubusercontent.com/u/249597626?v=4",
+      "createdAt": 1767744378735,
+      "lastLoginAt": 1767903042777
+    },
+    "740b8e9ed77d0b4c45a2b092": {
+      "id": "740b8e9ed77d0b4c45a2b092",
+      "oauthKey": "google:114458581688110692210",
+      "provider": "google",
+      "providerId": "114458581688110692210",
+      "email": "jingdudc@gmail.com",
+      "name": "Jing",
+      "avatar": "https://lh3.googleusercontent.com/a/ACg8ocIYoURUfVVvvud5P9T_Yx1FYZnztmoD0zk7ohDOtEAI7ZVtPOUQ=s96-c",
+      "createdAt": 1767745686512,
+      "lastLoginAt": 1767745686512
+    },
+    "5cefa24efb593290e21de986": {
+      "id": "5cefa24efb593290e21de986",
+      "oauthKey": "facebook:122114124813079539",
+      "provider": "facebook",
+      "providerId": "122114124813079539",
+      "email": "yidudc@gmail.com",
+      "name": "Jing Du",
+      "avatar": "https://platform-lookaside.fbsbx.com/platform/profilepic/?asid=122114124813079539&height=256&width=256&ext=1770337760&hash=AT8SsnQEx3PEX4XdGwsf-jvX",
+      "createdAt": 1767745761066,
+      "lastLoginAt": 1767745761066
+    }
+  },
+  "sessions": {
+    "4b51a320d0aa8e0d088505ed0702e43620b7b71d6a864941": {
+      "userId": "c22a4ef34cc5cebb0d7a6f47",
+      "createdAt": 1767747478752,
+      "expiresAt": 1768957078752
+    },
+    "9987256ccc119426ddf3ad39ff41f09800054f20a3b730c5": {
+      "userId": "c22a4ef34cc5cebb0d7a6f47",
+      "createdAt": 1767903042778,
+      "expiresAt": 1769112642778
+    }
+  },
+  "settings": {
+    "c22a4ef34cc5cebb0d7a6f47": {
+      "site": {
+        "brandName": "CSS Studio",
+        "tagline": "Say “CSS”, witness the miracle.",
+        "wakeWord": "CSS2",
+        "accentColor": "#00ff3a"
+      },
+      "visuals": {
+        "aura": 18,
+        "ringStroke": 9
+      },
+      "advanced": {
+        "micBufferSeconds": 20,
+        "maxWorks": 200
+      }
+    }
+  },
+  "works": {
+    "c22a4ef34cc5cebb0d7a6f47": [
+      {
+        "id": "dcd572e12e1aeff2f433",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767762881204,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "9625585f22033b9f0533",
+        "type": "lyric",
+        "title": "Lyric",
+        "createdAt": 1767755842913,
+        "payload": {
+          "text": "# Untitled Opera\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n",
+          "style": ""
+        }
+      },
+      {
+        "id": "048be8b74ec6a16e3d6f",
+        "type": "voice",
+        "title": "Voice Capture 15s",
+        "createdAt": 1767755812029,
+        "payload": {
+          "seconds": 15,
+          "hasAudio": true,
+          "song": "# Voice Capture 15s\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# Voice Capture 15s\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "77547d329e966a0e26c4",
+        "type": "voice",
+        "title": "CSS Invocation 6s",
+        "createdAt": 1767747942409,
+        "payload": {
+          "seconds": 6,
+          "hasAudio": false,
+          "song": "# CSS Invocation 6s\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Invocation 6s\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "ed33dd74e10d4e40e387",
+        "type": "lyric",
+        "title": "Lyric",
+        "createdAt": 1767746795219,
+        "payload": {
+          "text": "# Untitled Opera\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n",
+          "style": ""
+        }
+      },
+      {
+        "id": "784d570bd232a536895b",
+        "type": "voice",
+        "title": "Voice Capture 6s",
+        "createdAt": 1767746767044,
+        "payload": {
+          "seconds": 6,
+          "hasAudio": true,
+          "song": "# Voice Capture 6s\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# Voice Capture 6s\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "8522504a7e052832f75b",
+        "type": "opera",
+        "title": "CSS Studio Opera 1/6/2026, 7:45:44 PM",
+        "createdAt": 1767746744816,
+        "payload": {
+          "text": "# CSS Studio Opera 1/6/2026, 7:45:44 PM\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "73923c998731fef5de4d",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767746734113,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "aa0af13c143bb69ede5d",
+        "type": "voice",
+        "title": "Voice Capture 15s",
+        "createdAt": 1767746128865,
+        "payload": {
+          "seconds": 15,
+          "hasAudio": true,
+          "song": "# Voice Capture 15s\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# Voice Capture 15s\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "194beebc8bd5cd0476d5",
+        "type": "lyric",
+        "title": "Lyric",
+        "createdAt": 1767746073172,
+        "payload": {
+          "text": "# Untitled\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "style": ""
+        }
+      },
+      {
+        "id": "81f78c6d6596e508968b",
+        "type": "opera",
+        "title": "CSS Studio Opera 1/6/2026, 7:33:57 PM",
+        "createdAt": 1767746037436,
+        "payload": {
+          "text": "# CSS Studio Opera 1/6/2026, 7:33:57 PM\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "43c4903afb8dee04940f",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767746031273,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "3b11c522656d3f14d410",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767746018290,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "fd1b959e10b0bfa2db9b",
+        "type": "voice",
+        "title": "Voice Capture 10s",
+        "createdAt": 1767745911530,
+        "payload": {
+          "seconds": 10,
+          "hasAudio": true,
+          "song": "# Voice Capture 10s\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# Voice Capture 10s\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "16f5e11b5cdd1343df46",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767744529686,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "7f1610785656711be327",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767744520566,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "f03a7c315169809f59d5",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767744519609,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "76f7dd49c67926ccfc23",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767744517511,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "c62f895ebcba6f648fc3",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767744434433,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "73ce0676212e0701a5a7",
+        "type": "voice",
+        "title": "Voice Capture 3s",
+        "createdAt": 1767744415679,
+        "payload": {
+          "seconds": 3,
+          "hasAudio": true,
+          "song": "# Voice Capture 3s\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# Voice Capture 3s\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      }
+    ],
+    "740b8e9ed77d0b4c45a2b092": [
+      {
+        "id": "46b12af4bb386d6c75df",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745731815,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "a3624857c3eb19ffd620",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745713211,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "1ff6c558e5c404512626",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745708251,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "692f64b86baad20ef35e",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745693927,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      }
+    ],
+    "5cefa24efb593290e21de986": [
+      {
+        "id": "8262985c134b80b5f317",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745776979,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "a42f80d8a184f3a8ded1",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745776790,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "9e69f0ba6cb9637af0fc",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745776610,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "84cca07d0aaf00625b4a",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745776444,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (5 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 5\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "89cb78666804b7de0981",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745776255,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "3a1035a0bd9dddcfbea6",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745776101,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "97d983447ddfb28943b2",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745775912,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "c15418d3e6ec2ceb8a53",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745775580,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (3 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "c0f52de4186cf1451556",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745774872,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      },
+      {
+        "id": "4e13d3aaf854ec3eacfb",
+        "type": "voice",
+        "title": "CSS Click",
+        "createdAt": 1767745773941,
+        "payload": {
+          "seconds": 0,
+          "hasAudio": false,
+          "song": "# CSS Click\nStyle: 京典 / Sacred Pop / Cinematic\n\n## 1. Verse 1\n[English narration x4 + incantation x1]\n\n## 2. Verse 2\n[English narration x4 + incantation x1]\n\n## 3. Chorus 1\n[English narration x4 + incantation x1]\n\n## 4. Verse 3\n[English narration x4 + incantation x1]\n\n## 5. Verse 4\n[English narration x4 + incantation x1]\n\n## 6. Chorus 2\n[English narration x4 + incantation x1]\n\n## 7. Bridge\n[English narration x4 + incantation x1]\n\n## 8. Chorus 3\n[English narration x4 + incantation x1]\n\n## 9. Chorus 4\n[English narration x4 + incantation x1]\n\n## 10. Outro\n[English narration x4 + incantation x1]\n",
+          "opera": "# CSS Click\nType: Mini Opera (4 scenes)\n\n## Scene 1\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 2\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 3\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n\n## Scene 4\n- Setting: [auto]\n- Motif: [auto]\n- Hook: [auto]\n"
+        }
+      }
+    ]
+  },
+  "subs": [
+    {
+      "id": "2283bcd89499547059a4",
+      "email": "jingdudc@gmail.com",
+      "ts": 1767746165732
+    }
+  ],
+  "feedback": [
+    {
+      "id": "98fbc0efb113f9969284",
+      "message": "can you fix it?",
+      "contact": "language not work",
+      "ts": 1767746212452
+    },
+    {
+      "id": "3ae68fd705d840eba26b",
+      "message": "can you fix it?",
+      "contact": "language not work",
+      "ts": 1767746209189
+    }
+  ]
+}

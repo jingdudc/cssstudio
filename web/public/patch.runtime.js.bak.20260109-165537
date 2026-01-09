@@ -1,0 +1,360 @@
+/* CSS Studio runtime patch (v1.2.3) */
+
+(function(){
+  const $ = (sel)=>document.querySelector(sel);
+
+  // --------- language system ----------
+  const LANGS = [
+    ["en","English"],["zh","中文"],["zh-Hans","简体中文"],["zh-Hant","繁體中文"],
+    ["ja","日本語"],["ko","한국어"],["fr","Français"],["es","Español"],
+    ["de","Deutsch"],["it","Italiano"],["pt","Português"],["ru","Русский"],
+    ["ar","العربية"],["hi","हिन्दी"],["tr","Türkçe"],["vi","Tiếng Việt"],
+    ["th","ไทย"],["id","Bahasa Indonesia"],["ms","Bahasa Melayu"],
+    ["nl","Nederlands"],["sv","Svenska"],["da","Dansk"],["no","Norsk"],
+    ["fi","Suomi"],["pl","Polski"],["cs","Čeština"],["uk","Українська"],
+    ["he","עברית"],["el","Ελληνικά"]
+  ];
+
+  const I18N = {
+    en: {
+      enableMic: "Enable Mic",
+      micDesc: "Allow microphone access to unlock voice-reactive CSS Studio.",
+      later: "Not now",
+      slogan: 'Say "CSS", witness the miracle.',
+      login: "Login"
+    },
+    zh: {
+      enableMic: "启用麦克风",
+      micDesc: "允许麦克风权限，解锁声波敏感的 CSS Studio。",
+      later: "稍后",
+      slogan: "说出“CSS”，见证奇迹。",
+      login: "登录"
+    },
+    ja: {
+      enableMic: "マイクを有効化",
+      micDesc: "マイク許可で、音声反応する CSS Studio を解放します。",
+      later: "あとで",
+      slogan: '「CSS」と言って、奇跡を見よう。',
+      login: "ログイン"
+    }
+  };
+
+  function normLang(code){
+    if(!code) return "en";
+    if(I18N[code]) return code;
+    const base = code.split("-")[0];
+    if(I18N[base]) return base;
+    return "en";
+  }
+
+  async function translateIfNeeded(lang, key, fallback){
+    const pack = I18N[normLang(lang)] || I18N.en;
+    if(pack && pack[key]) return pack[key];
+    // optional server translate (only if configured)
+    try{
+      const r = await fetch("/api/translate",{
+        method:"POST",
+        headers:{ "content-type":"application/json" },
+        body: JSON.stringify({ text: fallback, to: lang })
+      });
+      const j = await r.json().catch(()=>null);
+      if(j && j.ok && j.text) return String(j.text);
+    }catch(_){}
+    return fallback;
+  }
+
+  const state = {
+    lang: localStorage.getItem("css_lang") || (navigator.language || "en"),
+    micGranted: localStorage.getItem("css_mic_granted") === "1",
+    audioOn: false,
+    loggedIn: false,
+    user: null,
+    panels: null
+  };
+
+  // --------- menus ----------
+  function hide(el){ el && el.classList.add("hidden"); }
+  function show(el){ el && el.classList.remove("hidden"); }
+
+  function closeAllMenus(){
+    hide($("#langMenu"));
+    hide($("#userMenu"));
+  }
+
+  function toggleMenu(btn, menu){
+    if(!menu) return;
+    const isHidden = menu.classList.contains("hidden");
+    closeAllMenus();
+    if(isHidden){
+      show(menu);
+      const r = btn.getBoundingClientRect();
+      menu.style.top = (r.bottom + 10) + "px";
+      menu.style.left = (r.left) + "px";
+    }else{
+      hide(menu);
+    }
+  }
+
+  document.addEventListener("click",(e)=>{
+    const langBtn = $("#langBtn");
+    const userBtn = $("#userBtn");
+    const langMenu = $("#langMenu");
+    const userMenu = $("#userMenu");
+    if(!langBtn || !userBtn) return;
+    if(langBtn.contains(e.target) || (langMenu && langMenu.contains(e.target))) return;
+    if(userBtn.contains(e.target) || (userMenu && userMenu.contains(e.target))) return;
+    closeAllMenus();
+  });
+
+  async function renderLang(){
+    const btn = $("#langBtn");
+    const menu = $("#langMenu");
+    if(!btn || !menu) return;
+
+    const langBase = normLang(state.lang);
+    btn.textContent = (langBase === "zh") ? "中文" : langBase.toUpperCase();
+
+    menu.innerHTML = "";
+    for(const [code, name] of LANGS){
+      const item = document.createElement("div");
+      item.className = "menuItem";
+      item.textContent = `${name} (${code})`;
+      item.addEventListener("click", async ()=>{
+        state.lang = code;
+        localStorage.setItem("css_lang", code);
+        await applyText();
+        hide(menu);
+      });
+      menu.appendChild(item);
+    }
+
+    $("#langBtn")?.addEventListener("click", ()=>toggleMenu($("#langBtn"), menu));
+  }
+
+  function makeMenuItem(label, onClick){
+    const d = document.createElement("div");
+    d.className = "menuItem";
+    d.textContent = label;
+    d.addEventListener("click", onClick);
+    return d;
+  }
+
+  async function fetchAuth(){
+    try{
+      const r = await fetch("/api/auth/status");
+      const j = await r.json();
+      state.loggedIn = !!j.logged_in;
+      state.user = j.user || null;
+    }catch(_){
+      state.loggedIn = false;
+      state.user = null;
+    }
+  }
+
+  async function fetchPanels(){
+    try{
+      const r = await fetch("/api/panels");
+      const j = await r.json();
+      state.panels = j?.panels || null;
+    }catch(_){
+      state.panels = null;
+    }
+  }
+
+  async function renderUserMenu(forceOpen){
+    const btn = $("#userBtn");
+    const menu = $("#userMenu");
+    if(!btn || !menu) return;
+
+    // button label
+    const loginText = await translateIfNeeded(state.lang, "login", "Login");
+    btn.textContent = state.loggedIn ? (state.user?.name || "Profile") : loginText;
+
+    menu.innerHTML = "";
+
+    if(!state.loggedIn){
+      // 4 providers
+      const providers = [
+        ["Google","/auth/google"],
+        ["GitHub","/auth/github"],
+        ["Facebook","/auth/facebook"],
+        ["Apple","/auth/apple"]
+      ];
+      menu.appendChild(makeMenuItem("Login with Google", ()=>{ location.href = providers[0][1]; }));
+      menu.appendChild(makeMenuItem("Login with GitHub", ()=>{ location.href = providers[1][1]; }));
+      menu.appendChild(makeMenuItem("Login with Facebook", ()=>{ location.href = providers[2][1]; }));
+      menu.appendChild(makeMenuItem("Login with Apple", ()=>{ location.href = providers[3][1]; }));
+    }else{
+      // show ALL panels + logout
+      const panels = state.panels || [
+        {id:"status",title:"Status"},
+        {id:"voice",title:"Voice"},
+        {id:"prompt",title:"Prompt"},
+        {id:"image",title:"Image"},
+        {id:"video",title:"Video"},
+        {id:"music",title:"Music"},
+        {id:"settings",title:"Settings"},
+        {id:"about",title:"About"},
+      ];
+
+      for(const p of panels){
+        menu.appendChild(makeMenuItem(p.title, ()=>{
+          closeAllMenus();
+          location.href = "/aop/" + p.id;
+        }));
+      }
+
+      menu.appendChild(document.createElement("div")).className="menuSep";
+      menu.appendChild(makeMenuItem("Logout", ()=>{ location.href="/auth/logout"; }));
+    }
+
+    $("#userBtn")?.addEventListener("click", ()=>toggleMenu($("#userBtn"), menu));
+
+    if(forceOpen){
+      show(menu);
+      const r = btn.getBoundingClientRect();
+      menu.style.top = (r.bottom + 10) + "px";
+      menu.style.left = (r.left) + "px";
+    }
+  }
+
+  // --------- mic overlay (once) ----------
+  function ensureMicOverlay(){
+    if($("#micOverlay")) return;
+
+    const overlay = document.createElement("div");
+    overlay.id = "micOverlay";
+    overlay.innerHTML = `
+      <div class="micCard">
+        <div class="micIcon" aria-hidden="true"></div>
+        <div class="micTitle" id="micTitle">Enable Mic</div>
+        <div class="micDesc" id="micDesc"></div>
+        <div class="micActions">
+          <button id="micEnableBtn">Enable Mic</button>
+          <button class="secondary" id="micLaterBtn">Not now</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    $("#micLaterBtn")?.addEventListener("click", ()=>{
+      overlay.style.display="none";
+    });
+
+    $("#micEnableBtn")?.addEventListener("click", async ()=>{
+      try{
+        const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+        // mark granted forever
+        localStorage.setItem("css_mic_granted","1");
+        state.micGranted = true;
+        overlay.style.display="none";
+
+        // start audio reactive
+        startAudioReactive(stream);
+
+        // if not logged in -> open login providers menu
+        if(!state.loggedIn){
+          await renderUserMenu(true);
+        }
+      }catch(e){
+        // user denied; keep overlay visible but do not loop popups
+        console.warn("mic denied", e);
+      }
+    });
+  }
+
+  async function applyText(){
+    // slogan update if exists
+    const slogan = document.querySelector(".slogan") || Array.from(document.querySelectorAll("div,p,span")).find(x=>x.textContent && x.textContent.includes("witness the miracle"));
+    if(slogan){
+      slogan.textContent = await translateIfNeeded(state.lang, "slogan", 'Say "CSS", witness the miracle.');
+    }
+    // mic overlay texts
+    if($("#micTitle")) $("#micTitle").textContent = await translateIfNeeded(state.lang, "enableMic", "Enable Mic");
+    if($("#micDesc"))  $("#micDesc").textContent  = await translateIfNeeded(state.lang, "micDesc", "Allow microphone access to unlock voice-reactive CSS Studio.");
+    if($("#micEnableBtn")) $("#micEnableBtn").textContent = await translateIfNeeded(state.lang, "enableMic", "Enable Mic");
+    if($("#micLaterBtn"))  $("#micLaterBtn").textContent  = await translateIfNeeded(state.lang, "later", "Not now");
+
+    // re-render menus button labels
+    await renderLang();
+    await renderUserMenu(false);
+  }
+
+  // --------- audio reactive orb ----------
+  function startAudioReactive(stream){
+    try{
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioContext();
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      const logo = $("#logo");
+
+      state.audioOn = true;
+      if(logo) logo.setAttribute("data-audio","1");
+
+      function tick(){
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for(let i=0;i<buf.length;i++){
+          const v = (buf[i]-128)/128;
+          sum += v*v;
+        }
+        const rms = Math.sqrt(sum/buf.length); // 0..~1
+        const pulse = Math.min(1, Math.max(0, (rms - 0.02) * 6.5));
+        document.documentElement.style.setProperty("--orb-pulse", String(pulse));
+        document.documentElement.style.setProperty("--orb-glow", String(0.25 + pulse*0.85));
+        requestAnimationFrame(tick);
+      }
+      tick();
+    }catch(e){
+      console.warn("audio reactive failed", e);
+    }
+  }
+
+  // If mic already granted, we can try to start audio only if user interacts later
+  function showMicIfNeeded(){
+    ensureMicOverlay();
+    const overlay = $("#micOverlay");
+    if(!overlay) return;
+
+    // show only once: if granted => never show
+    if(state.micGranted) return;
+
+    overlay.style.display="flex";
+  }
+
+  // --------- fix logo markup overlap issue ----------
+  function fixLogoStructure(){
+    const logo = $("#logo");
+    if(!logo) return;
+
+    // Ensure it has logoText + logoSub and they are not overlapping weirdly
+    const t = logo.querySelector(".logoText");
+    const s = logo.querySelector(".logoSub");
+    if(!t || !s) return;
+
+    // If some old CSS squashed into pill, force circle class
+    logo.classList.add("logo");
+  }
+
+  async function boot(){
+    fixLogoStructure();
+    await fetchAuth();
+    await fetchPanels();
+    await applyText();
+
+    // show mic overlay only once (until granted)
+    showMicIfNeeded();
+  }
+
+  // run
+  if(document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", boot);
+  }else{
+    boot();
+  }
+})();

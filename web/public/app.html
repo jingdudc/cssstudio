@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <title>CSS Studio</title>
+  <link rel="stylesheet" href="/static/styles.css"/>
+</head>
+<body>
+  <div id="bg"></div>
+
+  <header id="topbar" class="topbar hidden">
+    <div class="left">
+      <button id="langBtn" class="pill">EN</button>
+    </div>
+    <div class="center">
+      <div class="brand">C S S&nbsp;&nbsp;S T U D I O</div>
+    </div>
+    <div class="right">
+      <button id="userBtn" class="pill user">Login ▾</button>
+      <div id="menu" class="menu hidden"></div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <button id="logoBtn" class="logoWrap" aria-label="CSS">
+        <div id="disc" class="disc">
+          <div class="discInner"></div>
+          <div class="logoText">
+            <div class="logoMain" id="logoMain">CSS</div>
+            <div class="logoSub" id="logoSub">STUDIO</div>
+          </div>
+        </div>
+        <div class="tagline" id="tagline">Say “CSS”, witness the miracle.</div>
+      </button>
+    </section>
+
+    <section id="panelHost" class="panelHost hidden"></section>
+  </main>
+
+  <div id="modal" class="modal hidden">
+    <div class="modalCard">
+      <div class="modalHeader">
+        <div id="modalTitle">Modal</div>
+        <button id="modalClose" class="iconBtn">✕</button>
+      </div>
+      <div id="modalBody" class="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

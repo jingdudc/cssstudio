@@ -1,0 +1,506 @@
+/**
+ * CSS Studio Auth Server (Stable Minimal)
+ * - CommonJS (works with `node server.js`)
+ * - OAuth: Google / GitHub / Facebook / WeChat (configurable)
+ * - Session + per-user settings (in-memory)
+ * - Static public dir: /var/www/cssstudio/public
+ */
+
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const express = require("express");
+const cookieParser = require("cookie-parser");
+
+// Load .env (do not rely on systemd -r dotenv/config)
+(function loadEnv(){
+  const p = process.env.DOTENV_CONFIG_PATH || path.join(__dirname, ".env");
+  if (!fs.existsSync(p)) return;
+  const txt = fs.readFileSync(p, "utf8");
+  for (const line of txt.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (!m) continue;
+    const k = m[1];
+    let v = m[2] || "";
+    // ignore comments and empty
+    if (!k) continue;
+    // strip quotes
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1,-1);
+    // do not override existing env
+    if (process.env[k] === undefined) process.env[k] = v;
+  }
+})();
+
+const PORT = Number(process.env.PORT || 3000);
+const BASE_URL = (process.env.BASE_URL || "https://cssstudio.app").replace(/\/+$/,"");
+const PUBLIC_DIR = process.env.PUBLIC_DIR || "/var/www/cssstudio/public";
+const TRUST_PROXY = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) : 1;
+
+const SESSION_COOKIE = process.env.SESSION_COOKIE || "css_session";
+const CSS_SESSION_SECRET = process.env.CSS_SESSION_SECRET || process.env.SESSION_SECRET || "";
+if (!CSS_SESSION_SECRET) {
+  console.error("[cssstudio] FATAL: missing CSS_SESSION_SECRET (or SESSION_SECRET).");
+  process.exit(1);
+}
+
+console.log("[cssstudio] public_dir=" + PUBLIC_DIR);
+
+const app = express();
+app.set("trust proxy", TRUST_PROXY);
+app.use(cookieParser(CSS_SESSION_SECRET));
+app.use(express.json({limit:"128kb"}));
+
+// -----------------------------
+// In-memory Stores
+// -----------------------------
+globalThis.SessionStore = globalThis.SessionStore || new Map(); // token -> { userId, exp }
+globalThis.UserStore = globalThis.UserStore || new Map();       // userId -> user
+globalThis.OAuthIndex = globalThis.OAuthIndex || new Map();     // providerKey -> userId
+globalThis.SettingsStore = globalThis.SettingsStore || new Map();// userKey -> settings
+
+function nowSec(){ return Math.floor(Date.now()/1000); }
+
+function randHex(n=16){ return crypto.randomBytes(n).toString("hex"); }
+
+function cookieOpts(req, maxAgeSec){
+  // behind https (nginx terminates), Secure cookie still OK if base is https
+  return {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: true,
+    path: "/",
+    maxAge: maxAgeSec ? maxAgeSec*1000 : undefined
+  };
+}
+
+function setCookie(res, name, value, req, maxAgeSec){
+  res.cookie(name, value, cookieOpts(req, maxAgeSec));
+}
+
+function clearCookie(res, name){
+  res.cookie(name, "", { path:"/", maxAge:0, httpOnly:true, sameSite:"Lax", secure:true });
+}
+
+// -----------------------------
+// Settings (default + per-user)
+// -----------------------------
+function defaultSettings(){
+  return {
+    uiLanguage: "en",
+    site: {
+      brandName: "CSS Studio",
+      tagline: "Say “CSS”, witness the miracle.",
+      wakeWord: "CSS",
+      logoMainText: "CSS",
+      logoSubText: "STUDIO",
+      accentColor: "#00ff3a"
+    },
+    visuals: {
+      discSize: 360,
+      aura: 18,
+      breathSeconds: 2.8,
+      swirl: 0.18,
+      drift: 0.12,
+      bgPreset: "green_mystic"
+    },
+    customDomain: { enabled:false, domain:"", dnsTxtToken:"", verifiedAt:0 }
+  };
+}
+function settingsKeyFromUser(user){
+  if (user && user.id) return String(user.id);
+  return "anon";
+}
+function getSettings(user){
+  const k = settingsKeyFromUser(user);
+  return SettingsStore.get(k) || defaultSettings();
+}
+function mergeSettings(base, patch){
+  const p = patch || {};
+  return {
+    ...base,
+    ...p,
+    site: { ...(base.site||{}), ...(p.site||{}) },
+    visuals: { ...(base.visuals||{}), ...(p.visuals||{}) },
+    customDomain: { ...(base.customDomain||{}), ...(p.customDomain||{}) }
+  };
+}
+function setSettings(user, patch){
+  const k = settingsKeyFromUser(user);
+  const cur = getSettings(user);
+  const next = mergeSettings(cur, patch);
+  SettingsStore.set(k, next);
+  return next;
+}
+
+// -----------------------------
+// Session helpers
+// -----------------------------
+function getSessionToken(req){
+  return (req.cookies && req.cookies[SESSION_COOKIE]) ? String(req.cookies[SESSION_COOKIE]) : "";
+}
+function getUserFromReq(req){
+  const tok = getSessionToken(req);
+  if (!tok) return null;
+  const it = SessionStore.get(tok);
+  if (!it) return null;
+  if (it.exp && it.exp < nowSec()) { SessionStore.delete(tok); return null; }
+  const u = UserStore.get(it.userId);
+  return u || null;
+}
+function createSession(res, req, user){
+  const token = randHex(24);
+  const exp = nowSec() + 60*60*24*7; // 7 days
+  SessionStore.set(token, { userId: user.id, exp });
+  setCookie(res, SESSION_COOKIE, token, req, 60*60*24*7);
+}
+function destroySession(req){
+  const tok = getSessionToken(req);
+  if (tok) SessionStore.delete(tok);
+}
+
+// -----------------------------
+// OAuth config
+// -----------------------------
+const OAUTH = {
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID || "",
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+    authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    userUrl: "https://openidconnect.googleapis.com/v1/userinfo",
+    scope: "openid email profile"
+  },
+  github: {
+    clientId: process.env.GITHUB_CLIENT_ID || "",
+    clientSecret: process.env.GITHUB_CLIENT_SECRET || "",
+    authUrl: "https://github.com/login/oauth/authorize",
+    tokenUrl: "https://github.com/login/oauth/access_token",
+    userUrl: "https://api.github.com/user",
+    emailUrl: "https://api.github.com/user/emails",
+    scope: "read:user user:email"
+  },
+  facebook: {
+    clientId: process.env.FACEBOOK_APP_ID || "",
+    clientSecret: process.env.FACEBOOK_APP_SECRET || "",
+    authUrl: "https://www.facebook.com/v18.0/dialog/oauth",
+    tokenUrl: "https://graph.facebook.com/v18.0/oauth/access_token",
+    userUrl: "https://graph.facebook.com/me",
+    scope: "public_profile email"
+  },
+  wechat: {
+    clientId: process.env.WECHAT_APP_ID || "",
+    clientSecret: process.env.WECHAT_APP_SECRET || "",
+    // 微信网页授权（开放平台）：
+    // https://developers.weixin.qq.com/doc/oplatform/Website_App/WeChat_Login/Wechat_Login.html
+    authUrl: "https://open.weixin.qq.com/connect/qrconnect",
+    tokenUrl: "https://api.weixin.qq.com/sns/oauth2/access_token",
+    userUrl: "https://api.weixin.qq.com/sns/userinfo",
+    scope: "snsapi_login"
+  }
+};
+
+function assertProvider(provider){
+  if (!OAUTH[provider]) throw new Error("Unknown provider: " + provider);
+  const c = OAUTH[provider];
+  if (!c.clientId || !c.clientSecret) {
+    throw new Error("OAuth not configured for " + provider + " (missing clientId/clientSecret in .env)");
+  }
+  return c;
+}
+
+function oauthStateCookieName(provider){
+  return "css_" + provider + "_state";
+}
+
+function buildRedirectUri(provider){
+  return BASE_URL + "/oauth/" + provider + "/callback";
+}
+
+function setOAuthState(res, req, provider, state){
+  // Path=/ important (avoid Path=/api/auth/google bug)
+  res.cookie(oauthStateCookieName(provider), state, {
+    httpOnly:true, sameSite:"Lax", secure:true, path:"/", maxAge: 10*60*1000
+  });
+}
+
+function readOAuthState(req, provider){
+  const name = oauthStateCookieName(provider);
+  return (req.cookies && req.cookies[name]) ? String(req.cookies[name]) : "";
+}
+
+function clearOAuthState(res, provider){
+  res.cookie(oauthStateCookieName(provider), "", { path:"/", maxAge:0, httpOnly:true, sameSite:"Lax", secure:true });
+}
+
+// -----------------------------
+// OAuth: start
+// -----------------------------
+app.get("/api/auth/:provider", (req, res) => {
+  try{
+    const provider = String(req.params.provider || "").toLowerCase();
+    const c = assertProvider(provider);
+
+    const state = randHex(16);
+    setOAuthState(res, req, provider, state);
+
+    const redirectUri = encodeURIComponent(buildRedirectUri(provider));
+
+    let url = "";
+    if (provider === "google"){
+      url = `${c.authUrl}?client_id=${encodeURIComponent(c.clientId)}&redirect_uri=${redirectUri}&response_type=code&scope=${encodeURIComponent(c.scope)}&state=${encodeURIComponent(state)}&access_type=online&prompt=select_account`;
+    } else if (provider === "github"){
+      url = `${c.authUrl}?client_id=${encodeURIComponent(c.clientId)}&redirect_uri=${redirectUri}&scope=${encodeURIComponent(c.scope)}&state=${encodeURIComponent(state)}`;
+    } else if (provider === "facebook"){
+      url = `${c.authUrl}?client_id=${encodeURIComponent(c.clientId)}&redirect_uri=${redirectUri}&response_type=code&scope=${encodeURIComponent(c.scope)}&state=${encodeURIComponent(state)}`;
+    } else if (provider === "wechat"){
+      // 微信要求 redirect_uri 不 encode 两次；这里按文档只 encode 一次
+      // 还需要 appid 参数名
+      url = `${c.authUrl}?appid=${encodeURIComponent(c.clientId)}&redirect_uri=${redirectUri}&response_type=code&scope=${encodeURIComponent(c.scope)}&state=${encodeURIComponent(state)}#wechat_redirect`;
+    } else {
+      return res.status(400).send("Unsupported provider");
+    }
+
+    return res.redirect(302, url);
+  }catch(e){
+    return res.status(500).send(String(e && e.message || e));
+  }
+});
+
+// -----------------------------
+// OAuth: callback
+// -----------------------------
+async function fetchJson(url, opts){
+  const r = await fetch(url, opts);
+  const t = await r.text();
+  let j = null;
+  try{ j = JSON.parse(t); }catch(_){}
+  if (!r.ok) {
+    const msg = (j && (j.error_description || j.error && j.error.message || j.error)) || t;
+    throw new Error("HTTP " + r.status + " from " + url + ": " + msg);
+  }
+  return j || {};
+}
+
+async function exchangeToken(provider, code){
+  const c = assertProvider(provider);
+  const redirectUri = buildRedirectUri(provider);
+
+  if (provider === "google"){
+    return await fetchJson(c.tokenUrl, {
+      method:"POST",
+      headers: {"content-type":"application/x-www-form-urlencoded"},
+      body: new URLSearchParams({
+        client_id: c.clientId,
+        client_secret: c.clientSecret,
+        code,
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri
+      })
+    });
+  }
+
+  if (provider === "github"){
+    // GitHub returns urlencoded unless accept json
+    const r = await fetch(c.tokenUrl, {
+      method:"POST",
+      headers: { "accept":"application/json", "content-type":"application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: c.clientId,
+        client_secret: c.clientSecret,
+        code,
+        redirect_uri: redirectUri
+      })
+    });
+    const j = await r.json().catch(()=>null);
+    if (!r.ok) throw new Error("GitHub token exchange failed");
+    return j || {};
+  }
+
+  if (provider === "facebook"){
+    const url = `${c.tokenUrl}?client_id=${encodeURIComponent(c.clientId)}&client_secret=${encodeURIComponent(c.clientSecret)}&redirect_uri=${encodeURIComponent(redirectUri)}&code=${encodeURIComponent(code)}`;
+    return await fetchJson(url, { method:"GET" });
+  }
+
+  if (provider === "wechat"){
+    const url = `${c.tokenUrl}?appid=${encodeURIComponent(c.clientId)}&secret=${encodeURIComponent(c.clientSecret)}&code=${encodeURIComponent(code)}&grant_type=authorization_code`;
+    return await fetchJson(url, { method:"GET" });
+  }
+
+  throw new Error("Unsupported provider");
+}
+
+async function fetchUser(provider, token){
+  const c = assertProvider(provider);
+
+  if (provider === "google"){
+    return await fetchJson(c.userUrl, { headers: { "authorization": "Bearer " + token } });
+  }
+
+  if (provider === "github"){
+    const u = await fetchJson(c.userUrl, { headers: { "authorization":"Bearer " + token, "user-agent":"cssstudio" } });
+    // email may be null; fetch emails list
+    let email = u.email;
+    if (!email && c.emailUrl){
+      try{
+        const ems = await fetchJson(c.emailUrl, { headers: { "authorization":"Bearer " + token, "user-agent":"cssstudio" } });
+        if (Array.isArray(ems)){
+          const primary = ems.find(x=>x && x.primary && x.verified) || ems.find(x=>x && x.verified) || ems[0];
+          if (primary && primary.email) email = primary.email;
+        }
+      }catch(_){}
+    }
+    return {
+      id: u.id,
+      name: u.name || u.login,
+      email: email || "",
+      picture: (u.avatar_url || "")
+    };
+  }
+
+  if (provider === "facebook"){
+    // graph: /me?fields=id,name,email,picture
+    const url = `${c.userUrl}?fields=id,name,email,picture.type(large)&access_token=${encodeURIComponent(token)}`;
+    const j = await fetchJson(url, { method:"GET" });
+    return {
+      id: j.id,
+      name: j.name || "",
+      email: j.email || "",
+      picture: (j.picture && j.picture.data && j.picture.data.url) ? j.picture.data.url : ""
+    };
+  }
+
+  if (provider === "wechat"){
+    // token is access_token; need openid from token exchange response
+    // we pass full token payload in; see below
+    throw new Error("WeChat fetchUser requires token payload (access_token + openid)");
+  }
+
+  throw new Error("Unsupported provider");
+}
+
+function upsertUserFromOAuth(provider, profile){
+  const providerId = String(profile.id || profile.sub || "");
+  if (!providerId) throw new Error("Missing provider user id");
+  const providerKey = provider + ":" + providerId;
+
+  let userId = OAuthIndex.get(providerKey);
+  if (!userId){
+    userId = "u_" + randHex(10);
+    OAuthIndex.set(providerKey, userId);
+  }
+
+  const prev = UserStore.get(userId) || {};
+  const user = {
+    id: userId,
+    provider,
+    providerId,
+    name: profile.name || prev.name || "User",
+    email: profile.email || prev.email || "",
+    picture: profile.picture || prev.picture || ""
+  };
+  UserStore.set(userId, user);
+  return user;
+}
+
+app.get("/oauth/:provider/callback", async (req, res) => {
+  try{
+    const provider = String(req.params.provider || "").toLowerCase();
+    assertProvider(provider);
+
+    const qState = String(req.query.state || "");
+    const cState = readOAuthState(req, provider);
+
+    // clear state cookie regardless
+    clearOAuthState(res, provider);
+
+    if (!qState || !cState || qState !== cState){
+      return res.status(400).send("Bad state");
+    }
+
+    const code = String(req.query.code || "");
+    if (!code) return res.status(400).send("Missing code");
+
+    const tokenPayload = await exchangeToken(provider, code);
+
+    // WeChat is special: tokenPayload contains access_token + openid
+    let profile = null;
+
+    if (provider === "wechat"){
+      const accessToken = tokenPayload.access_token;
+      const openid = tokenPayload.openid;
+      if (!accessToken || !openid) throw new Error("WeChat token payload missing access_token/openid");
+      const c = OAUTH.wechat;
+      const url = `${c.userUrl}?access_token=${encodeURIComponent(accessToken)}&openid=${encodeURIComponent(openid)}&lang=en`;
+      const j = await fetchJson(url, { method:"GET" });
+      profile = {
+        id: j.openid,
+        name: j.nickname || "",
+        email: "", // WeChat doesn't give email
+        picture: j.headimgurl || ""
+      };
+    } else {
+      const accessToken = tokenPayload.access_token;
+      if (!accessToken) throw new Error("Missing access_token");
+      profile = await fetchUser(provider, accessToken);
+      // normalize google profile
+      if (provider === "google"){
+        profile = {
+          id: profile.sub || profile.id,
+          name: profile.name || profile.given_name || "",
+          email: profile.email || "",
+          picture: profile.picture || ""
+        };
+      }
+    }
+
+    const user = upsertUserFromOAuth(provider, profile);
+    createSession(res, req, user);
+
+    // redirect back home (or a closeable success page later)
+    return res.redirect(302, "/");
+  }catch(e){
+    return res.status(500).send(String(e && e.message || e));
+  }
+});
+
+// -----------------------------
+// API
+// -----------------------------
+app.get("/api/me", (req, res) => {
+  const user = getUserFromReq(req);
+  const settings = getSettings(user);
+  res.json({
+    ok:true,
+    loggedIn: !!user,
+    user: user ? { id:user.id, name:user.name, email:user.email, picture:user.picture, provider:user.provider } : null,
+    settings
+  });
+});
+
+app.post("/api/settings", (req, res) => {
+  const user = getUserFromReq(req);
+  const next = setSettings(user, req.body || {});
+  res.json({ ok:true, settings: next });
+});
+
+app.get("/api/logout", (req, res) => {
+  destroySession(req);
+  clearCookie(res, SESSION_COOKIE);
+  res.json({ ok:true });
+});
+
+// -----------------------------
+// Static
+// -----------------------------
+app.use("/", express.static(PUBLIC_DIR, { extensions:["html"] }));
+
+// health
+app.get("/api/health", (req,res)=>res.json({ok:true}));
+
+app.listen(PORT, "127.0.0.1", () => {
+  console.log("[cssstudio] listening on http://127.0.0.1:" + PORT);
+});
+

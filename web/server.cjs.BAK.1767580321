@@ -1,0 +1,259 @@
+"use strict";
+const fs=require("fs"), path=require("path"), crypto=require("crypto");
+const express=require("express");
+const cookieParser=require("cookie-parser");
+
+(function loadEnv(){
+  const p=process.env.DOTENV_CONFIG_PATH||path.join(__dirname,".env");
+  if(!fs.existsSync(p)) return;
+  const txt=fs.readFileSync(p,"utf8");
+  for(const line of txt.split(/\r?\n/)){
+    const m=line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if(!m) continue;
+    const k=m[1]; let v=m[2]||"";
+    if((v.startsWith(')&&v.endsWith('))||(v.startsWith(")&&v.endsWith("))) v=v.slice(1,-1);
+    if(process.env[k]===undefined) process.env[k]=v;
+  }
+})();
+
+const PORT=Number(process.env.PORT||3000);
+const BASE_URL=(process.env.BASE_URL||"https://cssstudio.app").replace(/\/+$/,"");
+const PUBLIC_DIR=process.env.PUBLIC_DIR||"/var/www/cssstudio/public";
+const TRUST_PROXY=process.env.TRUST_PROXY?Number(process.env.TRUST_PROXY):1;
+
+const SESSION_COOKIE=process.env.SESSION_COOKIE||"css_session";
+const CSS_SESSION_SECRET=process.env.CSS_SESSION_SECRET||process.env.SESSION_SECRET||"";
+if(!CSS_SESSION_SECRET){ console.error("[cssstudio] FATAL: missing CSS_SESSION_SECRET (or SESSION_SECRET)."); process.exit(1); }
+
+const app=express();
+app.set("trust proxy", TRUST_PROXY);
+app.use(cookieParser(CSS_SESSION_SECRET));
+app.use(express.json({limit:"128kb"}));
+
+function nowSec(){ return Math.floor(Date.now()/1000); }
+function randHex(n=16){ return crypto.randomBytes(n).toString("hex"); }
+function clearCookie(res,name){ res.cookie(name,"",{path:"/",maxAge:0,httpOnly:true,sameSite:"Lax",secure:true}); }
+function setCookie(res,name,value,req,maxAgeSec){
+  res.cookie(name,value,{path:"/",httpOnly:true,sameSite:"Lax",secure:true,maxAge:maxAgeSec?maxAgeSec*1000:undefined});
+}
+
+globalThis.SessionStore=globalThis.SessionStore||new Map();
+globalThis.UserStore=globalThis.UserStore||new Map();
+globalThis.OAuthIndex=globalThis.OAuthIndex||new Map();
+globalThis.SettingsStore=globalThis.SettingsStore||new Map();
+
+function defaultSettings(){
+  return {
+    uiLanguage:"en",
+    site:{brandName:"CSS Studio",tagline:"Say “CSS”, witness the miracle.",wakeWord:"CSS",logoMainText:"CSS",logoSubText:"STUDIO",accentColor:"#00ff3a"},
+    visuals:{discSize:360,aura:18,breathSeconds:2.8,swirl:0.18,drift:0.12,bgPreset:"green_mystic"},
+    customDomain:{enabled:false,domain:"",dnsTxtToken:"",verifiedAt:0}
+  };
+}
+function settingsKey(user){ return (user&&user.id)?String(user.id):"anon"; }
+function getSettings(user){ return SettingsStore.get(settingsKey(user))||defaultSettings(); }
+function mergeSettings(a,p){
+  p=p||{};
+  return {...a,...p,site:{...(a.site||{}),...(p.site||{})},visuals:{...(a.visuals||{}),...(p.visuals||{})},customDomain:{...(a.customDomain||{}),...(p.customDomain||{})}};
+}
+function setSettings(user,patch){
+  const k=settingsKey(user);
+  const next=mergeSettings(getSettings(user),patch||{});
+  SettingsStore.set(k,next);
+  return next;
+}
+
+function getSessionToken(req){
+  return (req.cookies&&req.cookies[SESSION_COOKIE])?String(req.cookies[SESSION_COOKIE]):"";
+}
+function getUserFromReq(req){
+  const tok=getSessionToken(req);
+  if(!tok) return null;
+  const it=SessionStore.get(tok);
+  if(!it) return null;
+  if(it.exp && it.exp<nowSec()){ SessionStore.delete(tok); return null; }
+  return UserStore.get(it.userId)||null;
+}
+function createSession(res,req,user){
+  const token=randHex(24);
+  const exp=nowSec()+60*60*24*7;
+  SessionStore.set(token,{userId:user.id,exp});
+  setCookie(res,SESSION_COOKIE,token,req,60*60*24*7);
+}
+function destroySession(req){
+  const tok=getSessionToken(req);
+  if(tok) SessionStore.delete(tok);
+}
+
+const OAUTH={
+  google:{clientId:process.env.GOOGLE_CLIENT_ID||"",clientSecret:process.env.GOOGLE_CLIENT_SECRET||"",authUrl:"https://accounts.google.com/o/oauth2/v2/auth",tokenUrl:"https://oauth2.googleapis.com/token",userUrl:"https://openidconnect.googleapis.com/v1/userinfo",scope:"openid email profile"},
+  github:{clientId:process.env.GITHUB_CLIENT_ID||"",clientSecret:process.env.GITHUB_CLIENT_SECRET||"",authUrl:"https://github.com/login/oauth/authorize",tokenUrl:"https://github.com/login/oauth/access_token",userUrl:"https://api.github.com/user",emailUrl:"https://api.github.com/user/emails",scope:"read:user user:email"},
+  facebook:{clientId:process.env.FACEBOOK_APP_ID||"",clientSecret:process.env.FACEBOOK_APP_SECRET||"",authUrl:"https://www.facebook.com/v18.0/dialog/oauth",tokenUrl:"https://graph.facebook.com/v18.0/oauth/access_token",userUrl:"https://graph.facebook.com/me",scope:"public_profile email"},
+  wechat:{clientId:process.env.WECHAT_APP_ID||"",clientSecret:process.env.WECHAT_APP_SECRET||"",authUrl:"https://open.weixin.qq.com/connect/qrconnect",tokenUrl:"https://api.weixin.qq.com/sns/oauth2/access_token",userUrl:"https://api.weixin.qq.com/sns/userinfo",scope:"snsapi_login"}
+};
+function assertProvider(p){
+  if(!OAUTH[p]) throw new Error("Unknown provider: "+p);
+  const c=OAUTH[p];
+  if(!c.clientId||!c.clientSecret) throw new Error("OAuth not configured for "+p);
+  return c;
+}
+function stateName(p){ return "css_"+p+"_state"; }
+function redirectUri(p){ return BASE_URL+"/oauth/"+p+"/callback"; }
+function setState(res,req,p,state){
+  res.cookie(stateName(p),state,{httpOnly:true,sameSite:"Lax",secure:true,path:"/",maxAge:10*60*1000});
+}
+function readState(req,p){ return (req.cookies&&req.cookies[stateName(p)])?String(req.cookies[stateName(p)]):""; }
+function clearState(res,p){ res.cookie(stateName(p),"",{path:"/",maxAge:0,httpOnly:true,sameSite:"Lax",secure:true}); }
+
+async function fetchJson(url,opts){
+  const r=await fetch(url,opts);
+  const t=await r.text();
+  let j=null; try{ j=JSON.parse(t); }catch(_){}
+  if(!r.ok){
+    const msg=(j&&(j.error_description||(j.error&&j.error.message)||j.error))||t;
+    throw new Error("HTTP "+r.status+": "+msg);
+  }
+  return j||{};
+}
+
+function upsertUser(provider,profile){
+  const pid=String(profile.id||profile.sub||"");
+  if(!pid) throw new Error("Missing provider user id");
+  const key=provider+":"+pid;
+  let uid=OAuthIndex.get(key);
+  if(!uid){ uid="u_"+randHex(10); OAuthIndex.set(key,uid); }
+  const prev=UserStore.get(uid)||{};
+  const user={
+    id:uid,provider,providerId:pid,
+    name:profile.name||prev.name||"User",
+    email:profile.email||prev.email||"",
+    picture:profile.picture||prev.picture||""
+  };
+  UserStore.set(uid,user);
+  return user;
+}
+
+app.get("/api/auth/:provider",(req,res)=>{
+  try{
+    const p=String(req.params.provider||"").toLowerCase();
+    const c=assertProvider(p);
+    const state=randHex(16);
+    setState(res,req,p,state);
+    const ru=encodeURIComponent(redirectUri(p));
+    let url="";
+    if(p==="google"){
+      url=`${c.authUrl}?client_id=${encodeURIComponent(c.clientId)}&redirect_uri=${ru}&response_type=code&scope=${encodeURIComponent(c.scope)}&state=${encodeURIComponent(state)}&access_type=online&prompt=select_account`;
+    }else if(p==="github"){
+      url=`${c.authUrl}?client_id=${encodeURIComponent(c.clientId)}&redirect_uri=${ru}&scope=${encodeURIComponent(c.scope)}&state=${encodeURIComponent(state)}`;
+    }else if(p==="facebook"){
+      url=`${c.authUrl}?client_id=${encodeURIComponent(c.clientId)}&redirect_uri=${ru}&response_type=code&scope=${encodeURIComponent(c.scope)}&state=${encodeURIComponent(state)}`;
+    }else if(p==="wechat"){
+      url=`${c.authUrl}?appid=${encodeURIComponent(c.clientId)}&redirect_uri=${ru}&response_type=code&scope=${encodeURIComponent(c.scope)}&state=${encodeURIComponent(state)}#wechat_redirect`;
+    }else return res.status(400).send("Unsupported provider");
+    return res.redirect(302,url);
+  }catch(e){ return res.status(500).send(String(e&&e.message||e)); }
+});
+
+async function exchangeToken(p,code){
+  const c=assertProvider(p);
+  const ru=redirectUri(p);
+  if(p==="google"){
+    return await fetchJson(c.tokenUrl,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},
+      body:new URLSearchParams({client_id:c.clientId,client_secret:c.clientSecret,code,grant_type:"authorization_code",redirect_uri:ru})});
+  }
+  if(p==="github"){
+    const r=await fetch(c.tokenUrl,{method:"POST",headers:{"accept":"application/json","content-type":"application/x-www-form-urlencoded"},
+      body:new URLSearchParams({client_id:c.clientId,client_secret:c.clientSecret,code,redirect_uri:ru})});
+    const j=await r.json().catch(()=>null);
+    if(!r.ok) throw new Error("GitHub token exchange failed");
+    return j||{};
+  }
+  if(p==="facebook"){
+    const url=`${c.tokenUrl}?client_id=${encodeURIComponent(c.clientId)}&client_secret=${encodeURIComponent(c.clientSecret)}&redirect_uri=${encodeURIComponent(ru)}&code=${encodeURIComponent(code)}`;
+    return await fetchJson(url,{method:"GET"});
+  }
+  if(p==="wechat"){
+    const url=`${c.tokenUrl}?appid=${encodeURIComponent(c.clientId)}&secret=${encodeURIComponent(c.clientSecret)}&code=${encodeURIComponent(code)}&grant_type=authorization_code`;
+    return await fetchJson(url,{method:"GET"});
+  }
+  throw new Error("Unsupported provider");
+}
+
+async function fetchUser(p,tokenPayload){
+  const c=assertProvider(p);
+  if(p==="google"){
+    const j=await fetchJson(c.userUrl,{headers:{authorization:"Bearer "+tokenPayload.access_token}});
+    return {id:j.sub||j.id,name:j.name||"",email:j.email||"",picture:j.picture||""};
+  }
+  if(p==="github"){
+    const u=await fetchJson(c.userUrl,{headers:{authorization:"Bearer "+tokenPayload.access_token,"user-agent":"cssstudio"}});
+    let email=u.email||"";
+    if(!email){
+      try{
+        const em=await fetchJson(c.emailUrl,{headers:{authorization:"Bearer "+tokenPayload.access_token,"user-agent":"cssstudio"}});
+        if(Array.isArray(em)){
+          const best=em.find(x=>x&&x.primary&&x.verified)||em.find(x=>x&&x.verified)||em[0];
+          if(best&&best.email) email=best.email;
+        }
+      }catch(_){}
+    }
+    return {id:u.id,name:(u.name||u.login||""),email,picture:u.avatar_url||""};
+  }
+  if(p==="facebook"){
+    const url=`${c.userUrl}?fields=id,name,email,picture.type(large)&access_token=${encodeURIComponent(tokenPayload.access_token)}`;
+    const j=await fetchJson(url,{method:"GET"});
+    const pic=j.picture&&j.picture.data&&j.picture.data.url?j.picture.data.url:"";
+    return {id:j.id,name:j.name||"",email:j.email||"",picture:pic};
+  }
+  if(p==="wechat"){
+    const at=tokenPayload.access_token, oid=tokenPayload.openid;
+    if(!at||!oid) throw new Error("WeChat token missing access_token/openid");
+    const url=`${c.userUrl}?access_token=${encodeURIComponent(at)}&openid=${encodeURIComponent(oid)}&lang=en`;
+    const j=await fetchJson(url,{method:"GET"});
+    return {id:j.openid,name:j.nickname||"",email:"",picture:j.headimgurl||""};
+  }
+  throw new Error("Unsupported provider");
+}
+
+app.get("/oauth/:provider/callback",async (req,res)=>{
+  try{
+    const p=String(req.params.provider||"").toLowerCase();
+    assertProvider(p);
+    const qs=String(req.query.state||"");
+    const cs=readState(req,p);
+    clearState(res,p);
+    if(!qs||!cs||qs!==cs) return res.status(400).send("Bad state");
+    const code=String(req.query.code||"");
+    if(!code) return res.status(400).send("Missing code");
+
+    const tokenPayload=await exchangeToken(p,code);
+    const profile=await fetchUser(p,tokenPayload);
+    const user=upsertUser(p,profile);
+    createSession(res,req,user);
+    return res.redirect(302,"/");
+  }catch(e){ return res.status(500).send(String(e&&e.message||e)); }
+});
+
+app.get("/api/me",(req,res)=>{
+  const user=getUserFromReq(req);
+  const settings=getSettings(user);
+  res.json({ok:true,loggedIn:!!user,user:user?{id:user.id,name:user.name,email:user.email,picture:user.picture,provider:user.provider}:null,settings});
+});
+
+app.post("/api/settings",(req,res)=>{
+  const user=getUserFromReq(req);
+  const settings=setSettings(user,req.body||{});
+  res.json({ok:true,settings});
+});
+
+app.get("/api/logout",(req,res)=>{
+  destroySession(req);
+  clearCookie(res,SESSION_COOKIE);
+  res.json({ok:true});
+});
+
+app.get("/api/health",(req,res)=>res.json({ok:true}));
+
+app.use("/",express.static(PUBLIC_DIR,{extensions:["html"]}));
+
+app.listen(PORT,"127.0.0.1",()=>console.log("[cssstudio] listening on http://127.0.0.1:"+PORT));

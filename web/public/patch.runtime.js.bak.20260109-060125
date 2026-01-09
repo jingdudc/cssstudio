@@ -1,0 +1,383 @@
+(function(){
+  const $ = (q,root=document)=>root.querySelector(q);
+  const on = (el,ev,fn)=>el && el.addEventListener(ev,fn,{passive:false});
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+
+  const state = {
+    settings: null,
+    me: null,
+    audio: { stream:null, ctx:null, analyser:null, data:null, raf:0, lastOrb:0.12 },
+    lang: localStorage.getItem('css_lang') || ''
+  };
+
+  function setRootVar(k,v){ document.documentElement.style.setProperty(k, v); }
+
+  function guessReduceMotion(){
+    try{
+      return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }catch(_){ return false; }
+  }
+
+  async function fetchJson(url, opts){
+    const r = await fetch(url, opts);
+    const t = await r.text();
+    let j=null;
+    try{ j = JSON.parse(t); }catch(_){}
+    if(!r.ok) throw new Error((j && j.error) ? j.error : ('HTTP '+r.status+' '+t.slice(0,120)));
+    return j ?? {};
+  }
+
+  async function bootstrap(){
+    // prefer /api/ui/bootstrap, fallback /api/me + /api/settings
+    try{
+      const b = await fetchJson('/api/ui/bootstrap');
+      state.me = { loggedIn: !!b.loggedIn, user: b.user||null };
+      state.settings = b.settings || null;
+    }catch(_){
+      try{
+        const me = await fetchJson('/api/me');
+        state.me = { loggedIn: !!me.loggedIn, user: me.user||null };
+      }catch(__){ state.me = { loggedIn:false, user:null }; }
+      try{
+        const s = await fetchJson('/api/settings');
+        state.settings = s.settings || null;
+      }catch(___){ state.settings = null; }
+    }
+
+    applySettingsToCSS(state.settings);
+    fixTopbarLayout();
+    initMenus();
+    initRoutingHooks();
+    initMicModal();
+    computeLogoSize();
+    window.addEventListener('resize', computeLogoSize);
+
+    // If logged in, try to auto-start mic prompt (friendly) once per day
+    if(state.me && state.me.loggedIn){
+      maybeAskMicOnce();
+    }else{
+      // show mic modal once per day for non-logged-in too (per your request)
+      maybeAskMicOnce();
+    }
+  }
+
+  function applySettingsToCSS(s){
+    // defaults already in CSS; only override if provided
+    const visuals = (s && s.visuals) ? s.visuals : {};
+    const site = (s && s.site) ? s.site : {};
+
+    // keep your existing fractions if present (from server defaultSettings)
+    const deskFrac = Number(visuals.logoDesktopWidthFrac ?? 0.20);
+    const mobFrac  = Number(visuals.logoMobileWidthFrac ?? 0.33);
+    state._logoFrac = { desk: deskFrac, mob: mobFrac };
+
+    // orb sensitivity
+    const auraBoost = Number(visuals.auraBoost ?? 2.8);
+    setRootVar('--orb-gain', String(clamp(auraBoost, 0.8, 6)));
+
+    // timing
+    const breathSeconds = Number(visuals.breathSeconds ?? 2.8);
+    setRootVar('--breath-sec', String(clamp(breathSeconds, 1.2, 8))+'s');
+
+    // green accent
+    const accent = (site && site.accentColor) ? String(site.accentColor) : '#00ff66';
+    setRootVar('--neon', accent);
+    setRootVar('--neon2', accent);
+
+    // reduce motion respect
+    const reduce = guessReduceMotion();
+    document.documentElement.setAttribute('data-reduce-motion', reduce ? '1' : '0');
+
+    // update tagline text if exists
+    const tagline = site.tagline || '';
+    const elTag = document.querySelector('.tagline') || null;
+    if(elTag && tagline) elTag.textContent = tagline;
+  }
+
+  function fixTopbarLayout(){
+    // If page has left/right containers but not wrapped in .topbar, wrap them
+    const left = document.querySelector('.left');
+    const right = document.querySelector('.right');
+    if(!left || !right) return;
+
+    let bar = document.querySelector('.topbar');
+    if(!bar){
+      bar = document.createElement('div');
+      bar.className = 'topbar';
+      // insert at top of body
+      document.body.insertBefore(bar, document.body.firstChild);
+      bar.appendChild(left);
+      bar.appendChild(right);
+    }
+  }
+
+  function hideMenus(){
+    const langMenu = $('#langMenu');
+    const userMenu = $('#userMenu');
+    if(langMenu) langMenu.classList.add('hidden');
+    if(userMenu) userMenu.classList.add('hidden');
+  }
+
+  function initMenus(){
+    const langBtn = $('#langBtn');
+    const langMenu = $('#langMenu');
+    const userBtn = $('#userBtn');
+    const userMenu = $('#userMenu');
+
+    if(langBtn && langMenu){
+      buildLangMenu(langBtn, langMenu);
+      on(langBtn,'click',(e)=>{ e.preventDefault(); e.stopPropagation();
+        // toggle lang menu; close user menu
+        if(userMenu) userMenu.classList.add('hidden');
+        langMenu.classList.toggle('hidden');
+      });
+    }
+
+    if(userBtn && userMenu){
+      buildUserMenu(userBtn, userMenu);
+      on(userBtn,'click',(e)=>{ e.preventDefault(); e.stopPropagation();
+        if(langMenu) langMenu.classList.add('hidden');
+        userMenu.classList.toggle('hidden');
+      });
+    }
+
+    // click outside => close
+    on(document,'click',()=>hideMenus());
+
+    // any panel tap/click should close menus too
+    on(document,'click',(e)=>{
+      const t = e.target;
+      if(!t) return;
+      // clicking a panel button or nav link should close menus
+      if(t.closest && (t.closest('[data-panel]') || t.closest('.panel') || t.closest('.nav') || t.closest('a'))){
+        hideMenus();
+      }
+    });
+  }
+
+  function buildLangMenu(btn, menu){
+    const s = state.settings || {};
+    const i18n = s.i18n || { enabled:true, popular:['en','zh'], showAll:false };
+    const popular = Array.isArray(i18n.popular) ? i18n.popular : ['en','zh'];
+    const all = ['en','zh','es','fr','de','ja','ko','pt','it','hi','ru','ar'];
+
+    let showAll = (localStorage.getItem('css_lang_show_all') === '1');
+    const current = (state.lang || (s.uiLanguage||'en')).toLowerCase();
+
+    function label(code){
+      const m = {
+        en:'English · EN', zh:'中文 · ZH', es:'Español · ES', fr:'Français · FR', de:'Deutsch · DE',
+        ja:'日本語 · JA', ko:'한국어 · KO', pt:'Português · PT', it:'Italiano · IT', hi:'हिन्दी · HI',
+        ru:'Русский · RU', ar:'العربية · AR'
+      };
+      return m[code] || (code.toUpperCase());
+    }
+
+    function rebuild(){
+      menu.innerHTML = '';
+      const list = showAll ? all : popular;
+
+      list.forEach(code=>{
+        const item = document.createElement('div');
+        item.className = 'item';
+        item.innerHTML = '<div>'+label(code)+'</div>' + (code===current ? '<div class="subtle">✓</div>' : '<div class="subtle"></div>');
+        item.addEventListener('click',(e)=>{
+          e.preventDefault(); e.stopPropagation();
+          state.lang = code;
+          localStorage.setItem('css_lang', code);
+          btn.textContent = code.toUpperCase();
+          hideMenus();
+          // If your app has its own i18n switch, it will read localStorage; otherwise we just reload to apply.
+          try{ window.dispatchEvent(new CustomEvent('css_lang_changed',{detail:{lang:code}})); }catch(_){}
+          // soft reload (fast) to let existing app.js pick it up
+          setTimeout(()=>location.reload(), 50);
+        });
+        menu.appendChild(item);
+      });
+
+      // More/Less toggle
+      const sep = document.createElement('div');
+      sep.style.height='10px';
+      menu.appendChild(sep);
+
+      const more = document.createElement('div');
+      more.className='item';
+      more.innerHTML = '<div>'+(showAll ? 'Less' : 'More')+'</div><div class="subtle">'+(showAll ? '−' : '+')+'</div>';
+      more.addEventListener('click',(e)=>{
+        e.preventDefault(); e.stopPropagation();
+        showAll = !showAll;
+        localStorage.setItem('css_lang_show_all', showAll ? '1':'0');
+        rebuild();
+      });
+      menu.appendChild(more);
+    }
+
+    btn.textContent = current.toUpperCase();
+    rebuild();
+  }
+
+  function buildUserMenu(btn, menu){
+    const me = state.me || { loggedIn:false, user:null };
+    const u = me.user || null;
+
+    function itemRow(text, sub, onClick){
+      const el = document.createElement('div');
+      el.className = 'item';
+      el.innerHTML = '<div>'+text+'<div class="subtle">'+(sub||'')+'</div></div><div class="subtle">›</div>';
+      el.addEventListener('click',(e)=>{ e.preventDefault(); e.stopPropagation(); hideMenus(); onClick && onClick(); });
+      return el;
+    }
+
+    menu.innerHTML = '';
+
+    if(me.loggedIn && u){
+      const label = (u.name || u.email || 'Account');
+      btn.textContent = label.length>18 ? (label.slice(0,16)+'…') : label;
+
+      menu.appendChild(itemRow('Profile', (u.provider||'').toUpperCase(), ()=>{ location.href='/aop/profile'; }));
+      menu.appendChild(itemRow('Settings', 'Customize UI', ()=>{ location.href='/aop/settings'; }));
+      menu.appendChild(itemRow('Works', 'Your creations', ()=>{ location.href='/aop/works'; }));
+      menu.appendChild(itemRow('Logout', 'End session', async ()=>{
+        try{ await fetchJson('/api/logout'); }catch(_){}
+        setTimeout(()=>location.href='/', 80);
+      }));
+      return;
+    }
+
+    btn.textContent = 'Login';
+
+    const providers = [
+      {k:'google',  t:'Google',  s:'Sign in'},
+      {k:'github',  t:'GitHub',  s:'Sign in'},
+      {k:'facebook',t:'Facebook',s:'Sign in'},
+      {k:'wechat',  t:'WeChat',  s:'Sign in'}
+    ];
+
+    providers.forEach(p=>{
+      menu.appendChild(itemRow(p.t, p.s, ()=>{ location.href='/api/auth/'+p.k; }));
+    });
+
+    menu.appendChild(itemRow('Why login?', 'Unlock all panels', ()=>{ location.href='/aop/about'; }));
+  }
+
+  function initRoutingHooks(){
+    // enforce clean homepage, panels under /aop/
+    // If current path is /app or /app/* => rewrite to /
+    const p = location.pathname || '/';
+    if(p === '/app' || p.startsWith('/app/')){
+      history.replaceState({},'', '/');
+    }
+    // If user navigates by hash or internal, we just ensure menus close
+    window.addEventListener('hashchange', hideMenus);
+    window.addEventListener('popstate', hideMenus);
+  }
+
+  function ensureMicModal(){
+    if($('#cssMicModal')) return $('#cssMicModal');
+    const modal = document.createElement('div');
+    modal.id = 'cssMicModal';
+    modal.innerHTML = ;
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  function initMicModal(){
+    const modal = ensureMicModal();
+    const btnLater = $('#cssMicLater', modal);
+    const btnEnable = $('#cssMicEnable', modal);
+
+    on(btnLater,'click',(e)=>{ e.preventDefault(); e.stopPropagation(); modal.classList.remove('show'); markMicPromptShown(); });
+
+    on(btnEnable,'click', async (e)=>{
+      e.preventDefault(); e.stopPropagation();
+      try{
+        await startMic();
+        modal.classList.remove('show');
+        markMicPromptShown();
+        // if not logged in -> open login menu
+        if(!(state.me && state.me.loggedIn)){
+          const userBtn = $('#userBtn');
+          const userMenu = $('#userMenu');
+          if(userMenu) userMenu.classList.remove('hidden');
+          if(userBtn) userBtn.scrollIntoView({block:'nearest'});
+        }
+      }catch(err){
+        alert('Mic permission failed: '+String(err));
+      }
+    });
+  }
+
+  function markMicPromptShown(){
+    try{
+      const k = 'css_mic_prompt_day';
+      const day = new Date().toISOString().slice(0,10);
+      localStorage.setItem(k, day);
+    }catch(_){}
+  }
+
+  function shouldShowMicPrompt(){
+    try{
+      const k='css_mic_prompt_day';
+      const day = new Date().toISOString().slice(0,10);
+      return localStorage.getItem(k) !== day;
+    }catch(_){ return true; }
+  }
+
+  function maybeAskMicOnce(){
+    if(!shouldShowMicPrompt()) return;
+    const modal = ensureMicModal();
+    modal.classList.add('show');
+  }
+
+  async function startMic(){
+    if(state.audio.stream) return;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    state.audio.stream = stream;
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    state.audio.ctx = ctx;
+    const src = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.75;
+    src.connect(analyser);
+    state.audio.analyser = analyser;
+    state.audio.data = new Uint8Array(analyser.fftSize);
+
+    const tick = ()=>{
+      try{
+        analyser.getByteTimeDomainData(state.audio.data);
+        // RMS
+        let sum=0;
+        const d=state.audio.data;
+        for(let i=0;i<d.length;i++){
+          const v=(d[i]-128)/128;
+          sum += v*v;
+        }
+        const rms = Math.sqrt(sum/d.length); // 0..~1
+        // amplify + clamp; preserve gentle base glow
+        const gain = Number(getComputedStyle(document.documentElement).getPropertyValue('--orb-gain')) || 2.8;
+        const orb = clamp(0.08 + rms * (1.9*gain), 0.08, 1.0);
+        state.audio.lastOrb = orb;
+        setRootVar('--orb', String(orb));
+      }catch(_){}
+      state.audio.raf = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  function computeLogoSize(){
+    const frac = state._logoFrac || { desk:0.20, mob:0.33 };
+    const vw = Math.max(document.documentElement.clientWidth, window.innerWidth||0);
+    const isMobile = vw <= 780;
+    const f = isMobile ? frac.mob : frac.desk;
+    const w = clamp(Math.floor(vw * f), isMobile ? 200 : 240, isMobile ? 420 : 520);
+    setRootVar('--logo-w', w+'px');
+  }
+
+  // start
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', bootstrap);
+  }else{
+    bootstrap();
+  }
+})();

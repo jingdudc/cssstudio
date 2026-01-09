@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Works — CSS Studio</title>
+  <link rel="icon" href="/favicon.ico" />
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;background:#050707;color:#e8ffee}
+    .wrap{max-width:980px;margin:0 auto;padding:22px}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+    .brand{display:flex;align-items:center;gap:10px}
+    .brand a{color:#9bffbe;text-decoration:none;font-weight:650}
+    .btn{border:1px solid rgba(155,255,190,.25);background:rgba(155,255,190,.08);color:#d8ffe6;border-radius:12px;padding:10px 12px;cursor:pointer}
+    .btn:hover{background:rgba(155,255,190,.14)}
+    .muted{color:rgba(232,255,238,.65)}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    @media (max-width:760px){.grid{grid-template-columns:1fr}}
+    .card{border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);border-radius:16px;padding:14px;cursor:pointer}
+    .card:hover{background:rgba(255,255,255,.06)}
+    .title{font-weight:700;margin:0 0 6px 0}
+    .desc{margin:0 0 10px 0;color:rgba(232,255,238,.75);font-size:14px}
+    .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+    .tag{font-size:12px;border:1px solid rgba(155,255,190,.18);padding:3px 8px;border-radius:999px;color:#bfffd4}
+    .right{margin-left:auto;color:rgba(232,255,238,.55);font-size:12px}
+    .bar{display:flex;gap:10px;align-items:center;margin:10px 0 18px 0}
+    input,textarea,select{
+      width:100%;box-sizing:border-box;border-radius:12px;
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.04);color:#e8ffee;
+      padding:10px 12px;outline:none
+    }
+    textarea{min-height:88px;resize:vertical}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    @media (max-width:760px){.row{grid-template-columns:1fr}}
+    .hint{font-size:12px;color:rgba(232,255,238,.6)}
+    /* modal */
+    .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:18px}
+    .modal{width:min(680px,100%);background:#0a0f0d;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:16px}
+    .modal h2{margin:0 0 10px 0}
+    .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
+    .danger{border-color:rgba(255,120,120,.25);background:rgba(255,120,120,.06)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">
+        <a href="/">← Home</a>
+        <div class="muted">/</div>
+        <div style="font-weight:750">Works</div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <div id="who" class="muted" style="font-size:13px"></div>
+        <button id="newBtn" class="btn">+ New work</button>
+      </div>
+    </div>
+
+    <div class="bar">
+      <input id="q" placeholder="Search title / tags…" />
+      <button id="refreshBtn" class="btn">Refresh</button>
+    </div>
+
+    <div id="empty" class="muted" style="display:none;padding:14px;border:1px dashed rgba(255,255,255,.12);border-radius:16px">
+      No works yet. Click <b>+ New work</b> to create your first one.
+    </div>
+
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <!-- modal -->
+  <div id="backdrop" class="backdrop">
+    <div class="modal">
+      <h2>Create a work</h2>
+      <div class="row">
+        <div>
+          <div class="hint">Title</div>
+          <input id="m_title" placeholder="Untitled" maxlength="120" />
+        </div>
+        <div>
+          <div class="hint">Visibility</div>
+          <select id="m_vis">
+            <option value="private">private</option>
+            <option value="public">public</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="hint">Media URL (mp3 / m4a / wav / mp4 / youtube link…)</div>
+        <input id="m_media" placeholder="https://..." maxlength="1200" />
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="hint">Description</div>
+        <textarea id="m_desc" placeholder="A short description…" maxlength="800"></textarea>
+      </div>
+
+      <div class="row" style="margin-top:10px">
+        <div>
+          <div class="hint">Tags (comma separated)</div>
+          <input id="m_tags" placeholder="ambient, healing, demo" />
+        </div>
+        <div>
+          <div class="hint">Cover URL (optional)</div>
+          <input id="m_cover" placeholder="https://..." maxlength="1200" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="cancelBtn" class="btn">Cancel</button>
+        <button id="createBtn" class="btn">Create</button>
+      </div>
+
+      <div id="m_err" class="hint" style="margin-top:10px;color:#ffb3b3"></div>
+    </div>
+  </div>
+
+<script>
+(async function(){
+  const elWho = document.getElementById('who');
+  const elGrid = document.getElementById('grid');
+  const elEmpty = document.getElementById('empty');
+  const q = document.getElementById('q');
+
+  const modal = {
+    backdrop: document.getElementById('backdrop'),
+    title: document.getElementById('m_title'),
+    vis: document.getElementById('m_vis'),
+    media: document.getElementById('m_media'),
+    desc: document.getElementById('m_desc'),
+    tags: document.getElementById('m_tags'),
+    cover: document.getElementById('m_cover'),
+    err: document.getElementById('m_err'),
+  };
+
+  function fmtTime(ts){
+    if(!ts) return '';
+    const d = new Date(ts);
+    return d.toLocaleString();
+  }
+
+  function escapeHtml(s){
+    return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  async function api(path, opts){
+    const r = await fetch(path, Object.assign({ credentials:'include' }, opts||{}));
+    const txt = await r.text();
+    let j = null; try{ j = JSON.parse(txt); }catch(e){}
+    if(!r.ok) throw new Error((j && j.error) ? j.error : (txt || ('HTTP '+r.status)));
+    return j;
+  }
+
+  let me = null;
+  try{
+    me = await api('/api/me');
+  }catch(e){
+    elWho.textContent = 'API error';
+  }
+
+  if(me && me.loggedIn && me.user){
+    elWho.textContent = `Signed in as ${me.user.name}`;
+  }else{
+    elWho.innerHTML = `Not logged in · <a href="/" style="color:#9bffbe">Go login</a>`;
+  }
+
+  let works = [];
+
+  function render(){
+    const query = (q.value||'').trim().toLowerCase();
+    const list = works.filter(w=>{
+      if(!query) return true;
+      const hay = (w.title+' '+(w.desc||'')+' '+(w.tags||[]).join(' ')).toLowerCase();
+      return hay.includes(query);
+    });
+
+    elGrid.innerHTML = '';
+    elEmpty.style.display = (list.length === 0) ? 'block' : 'none';
+
+    list.forEach(w=>{
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.onclick = ()=>{ window.location.href = '/works/view.html?id=' + encodeURIComponent(w.id); };
+
+      const tags = (w.tags||[]).slice(0,6).map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('');
+      div.innerHTML = `
+        <div class="title">${escapeHtml(w.title || 'Untitled')}</div>
+        <div class="desc">${escapeHtml(w.desc || '')}</div>
+        <div class="meta">
+          ${tags}
+          <span class="right">${escapeHtml(fmtTime(w.updatedAt || w.createdAt))}</span>
+        </div>
+      `;
+      elGrid.appendChild(div);
+    });
+  }
+
+  async function load(){
+    try{
+      const r = await api('/api/works');
+      works = (r && r.works) ? r.works : [];
+      render();
+    }catch(e){
+      elGrid.innerHTML = `<div class="muted">Failed to load works: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  // modal controls
+  function openModal(){
+    modal.err.textContent = '';
+    modal.title.value = '';
+    modal.vis.value = 'private';
+    modal.media.value = '';
+    modal.desc.value = '';
+    modal.tags.value = '';
+    modal.cover.value = '';
+    modal.backdrop.style.display = 'flex';
+    setTimeout(()=>modal.title.focus(), 0);
+  }
+  function closeModal(){
+    modal.backdrop.style.display = 'none';
+  }
+
+  document.getElementById('newBtn').onclick = ()=>{
+    if(!(me && me.loggedIn)) {
+      alert('Please login first (use social login on home).');
+      return;
+    }
+    openModal();
+  };
+  document.getElementById('refreshBtn').onclick = load;
+  document.getElementById('cancelBtn').onclick = closeModal;
+  modal.backdrop.addEventListener('click', (e)=>{ if(e.target === modal.backdrop) closeModal(); });
+
+  document.getElementById('createBtn').onclick = async ()=>{
+    modal.err.textContent = '';
+    const tags = (modal.tags.value||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,12);
+
+    const payload = {
+      title: modal.title.value || 'Untitled',
+      visibility: modal.vis.value,
+      mediaUrl: modal.media.value,
+      desc: modal.desc.value,
+      tags,
+      coverUrl: modal.cover.value
+    };
+
+    if(!payload.mediaUrl){
+      modal.err.textContent = 'Media URL is required for now.';
+      return;
+    }
+
+    try{
+      const r = await api('/api/works', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+      closeModal();
+      await load();
+      if(r && r.work && r.work.id){
+        // jump to detail page
+        window.location.href = '/works/view.html?id=' + encodeURIComponent(r.work.id);
+      }
+    }catch(e){
+      modal.err.textContent = 'Create failed: ' + e.message;
+    }
+  };
+
+  q.addEventListener('input', render);
+  await load();
+})();
+</script>
+</body>
+</html>

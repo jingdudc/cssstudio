@@ -1,0 +1,12 @@
+[
+  { "code": "en", "nativeName": "English", "englishName": "English", "popularRank": 1 },
+  { "code": "zh", "nativeName": "中文", "englishName": "Chinese", "popularRank": 2 },
+  { "code": "es", "nativeName": "Español", "englishName": "Spanish", "popularRank": 3 },
+  { "code": "fr", "nativeName": "Français", "englishName": "French", "popularRank": 4 },
+  { "code": "de", "nativeName": "Deutsch", "englishName": "German", "popularRank": 5 },
+  { "code": "ja", "nativeName": "日本語", "englishName": "Japanese", "popularRank": 6 },
+  { "code": "ko", "nativeName": "한국어", "englishName": "Korean", "popularRank": 7 },
+  { "code": "pt", "nativeName": "Português", "englishName": "Portuguese", "popularRank": 8 },
+  { "code": "it", "nativeName": "Italiano", "englishName": "Italian", "popularRank": 9 },
+  { "code": "ru", "nativeName": "Русский", "englishName": "Russian", "popularRank": 10 }
+]

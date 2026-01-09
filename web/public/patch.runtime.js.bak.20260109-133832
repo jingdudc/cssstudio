@@ -1,0 +1,362 @@
+/* CSS Studio runtime patch JS (v1.2.2) */
+(function(){
+  const state = {
+    settings: null,
+    stream: null,
+    analyser: null,
+    raf: null,
+    _logoFrac: { desk: 0.20, mob: 0.33 }
+  };
+
+  function clamp(x,a,b){ x=Number(x); if(Number.isNaN(x)) return a; return Math.max(a, Math.min(b, x)); }
+  function setRootVar(k,v){ document.documentElement.style.setProperty(k,v); }
+  function qs(sel){ return document.querySelector(sel); }
+
+  function guessReduceMotion(){
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  async function fetchSettings(){
+    try{
+      const r = await fetch('/api/settings', { cache: 'no-store' });
+      const j = await r.json();
+      if(j && j.ok && j.settings) return j.settings;
+    }catch(_){}
+    return null;
+  }
+
+  function applySettingsToCSS(s){
+    const visuals = (s && s.visuals) ? s.visuals : {};
+    const site = (s && s.site) ? s.site : {};
+
+    const deskFrac = Number(visuals.logoDesktopWidthFrac ?? 0.20);
+    const mobFrac  = Number(visuals.logoMobileWidthFrac ?? 0.33);
+    state._logoFrac = { desk: deskFrac, mob: mobFrac };
+
+    const orbGain = Number(visuals.orbGain ?? visuals.auraBoost ?? 3.2);
+    setRootVar('--orb-gain', String(clamp(orbGain, 0.8, 6)));
+
+    const blur = Number(visuals.glassBlurPx ?? 20);
+    const sat  = Number(visuals.glassSaturate ?? 1.55);
+    const alpha= Number(visuals.glassAlpha ?? 0.16);
+    const bord = Number(visuals.glassBorder ?? 0.24);
+    setRootVar('--glass-blur', clamp(blur, 6, 40) + 'px');
+    setRootVar('--glass-sat', String(clamp(sat, 1.0, 2.4)));
+    setRootVar('--glass-alpha', String(clamp(alpha, 0.06, 0.30)));
+    setRootVar('--glass-border', String(clamp(bord, 0.10, 0.40)));
+
+    const spec = Number(visuals.logoSpecularStrength ?? 1.15);
+    const rim  = Number(visuals.logoRimStrength ?? 1.25);
+    const inner= Number(visuals.logoInnerGlowStrength ?? 1.10);
+    const floor= Number(visuals.logoFloorGlowStrength ?? 1.10);
+    setRootVar('--logo-spec', String(clamp(spec, 0.6, 2.2)));
+    setRootVar('--logo-rim', String(clamp(rim, 0.6, 2.6)));
+    setRootVar('--logo-inner', String(clamp(inner, 0.6, 2.2)));
+    setRootVar('--logo-floor', String(clamp(floor, 0.6, 2.2)));
+
+    const overlap = Number(visuals.logoSubOverlap ?? 0);
+    setRootVar('--logo-sub-overlap', clamp(overlap, -18, 18) + 'px');
+
+    const ls = Number(visuals.logoSubLetterSpacingEm ?? 0.55);
+    setRootVar('--logo-sub-ls', String(clamp(ls, 0.2, 0.9)) + 'em');
+
+    const accent = (site && site.accentColor) ? String(site.accentColor) : '#00ff66';
+    setRootVar('--neon', accent);
+
+    const reduce = guessReduceMotion();
+    document.documentElement.setAttribute('data-reduce-motion', reduce ? '1' : '0');
+
+    // Slogan injection (if there is a spot)
+    const slogan = site && site.slogan ? String(site.slogan) : '';
+    const slot = document.getElementById('cssSlogan');
+    if(slot && slogan) slot.textContent = slogan;
+  }
+
+  function applyLogoSizing(){
+    const logo = document.getElementById('logo');
+    if(!logo) return;
+    const isMobile = Math.min(window.innerWidth, window.innerHeight) < 720;
+    const frac = isMobile ? state._logoFrac.mob : state._logoFrac.desk;
+    const w = Math.max(180, Math.floor(window.innerWidth * clamp(frac, 0.12, 0.45)));
+    logo.style.width = w + 'px';
+  }
+
+  function hideMenus(){
+    const lm = document.getElementById('langMenu');
+    const um = document.getElementById('userMenu');
+    if(lm) lm.classList.add('hidden');
+    if(um) um.classList.add('hidden');
+  }
+
+  function placeMenu(btn, menu, alignRight=false){
+    if(!btn || !menu) return;
+    const r = btn.getBoundingClientRect();
+    const pad = 10;
+    const top = r.bottom + 8;
+    let left = alignRight ? (r.right - menu.offsetWidth) : r.left;
+    left = clamp(left, pad, window.innerWidth - menu.offsetWidth - pad);
+    menu.style.top = top + 'px';
+    menu.style.left = left + 'px';
+  }
+
+  function buildLangMenu(){
+    const btn = document.getElementById('langBtn');
+    const menu = document.getElementById('langMenu');
+    if(!btn || !menu) return;
+
+    // Basic bilingual switch (extend later)
+    const items = [
+      { code: 'EN', label: 'English' },
+      { code: 'ZH', label: '中文' }
+    ];
+
+    menu.innerHTML = '';
+    items.forEach(it=>{
+      const b = document.createElement('button');
+      b.className = 'btn';
+      b.style.width = '100%';
+      b.style.textAlign = 'left';
+      b.style.margin = '6px 0';
+      b.textContent = it.label;
+      b.onclick = ()=>{
+        btn.textContent = it.code;
+        localStorage.setItem('css_lang', it.code);
+        hideMenus();
+        // If your app has its own i18n handler, it can listen to storage
+        window.dispatchEvent(new CustomEvent('cssstudio:lang', { detail: it.code }));
+      };
+      menu.appendChild(b);
+    });
+
+    const saved = localStorage.getItem('css_lang');
+    if(saved) btn.textContent = saved;
+
+    btn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const open = !menu.classList.contains('hidden');
+      hideMenus();
+      if(!open){
+        menu.classList.remove('hidden');
+        // render first so offsetWidth exists
+        requestAnimationFrame(()=> placeMenu(btn, menu, false));
+      }
+    });
+  }
+
+  function buildUserMenu(){
+    const btn = document.getElementById('userBtn');
+    const menu = document.getElementById('userMenu');
+    if(!btn || !menu) return;
+
+    function render(){
+      const profile = JSON.parse(localStorage.getItem('css_user') || 'null');
+      btn.textContent = profile ? (profile.name || profile.email || 'Account') : 'Login';
+      menu.innerHTML = '';
+
+      if(!profile){
+        const b = document.createElement('button');
+        b.className = 'btn primary';
+        b.style.width = '100%';
+        b.style.margin = '6px 0';
+        b.textContent = 'Login';
+        b.onclick = ()=>{
+          const email = prompt('Email (demo login for public beta):', '');
+          if(email && email.includes('@')){
+            localStorage.setItem('css_user', JSON.stringify({ email, name: email.split('@')[0] }));
+            render();
+            hideMenus();
+          }
+        };
+        menu.appendChild(b);
+      }else{
+        const who = document.createElement('div');
+        who.style.padding = '8px 6px 10px';
+        who.style.opacity = '0.92';
+        who.innerHTML = '<div style="font-weight:800; letter-spacing:.02em;">' + (profile.name||'User') + '</div>' +
+                        '<div style="font-size:12px; opacity:.86; margin-top:2px;">' + (profile.email||'') + '</div>';
+        menu.appendChild(who);
+
+        const links = [
+          { t: 'Profile', a: ()=>{ hideMenus(); goPanel('profile'); } },
+          { t: 'Settings', a: ()=>{ hideMenus(); goPanel('settings'); } },
+          { t: 'Logout', a: ()=>{ localStorage.removeItem('css_user'); render(); hideMenus(); } }
+        ];
+        links.forEach(x=>{
+          const b = document.createElement('button');
+          b.className = 'btn';
+          b.style.width = '100%';
+          b.style.textAlign = 'left';
+          b.style.margin = '6px 0';
+          b.textContent = x.t;
+          b.onclick = x.a;
+          menu.appendChild(b);
+        });
+      }
+    }
+
+    btn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      const open = !menu.classList.contains('hidden');
+      hideMenus();
+      if(!open){
+        render();
+        menu.classList.remove('hidden');
+        requestAnimationFrame(()=> placeMenu(btn, menu, true));
+      }
+    });
+
+    render();
+  }
+
+  function goPanel(panel){
+    hideMenus();
+    const url = panel ? ('/aop/' + encodeURIComponent(panel)) : '/';
+    if(location.pathname !== url){
+      history.pushState({}, '', url);
+    }
+    window.dispatchEvent(new CustomEvent('cssstudio:panel', { detail: panel }));
+  }
+
+  function clickOutsideToClose(){
+    document.addEventListener('click', ()=> hideMenus());
+    window.addEventListener('scroll', ()=> hideMenus(), { passive:true });
+    window.addEventListener('resize', ()=>{
+      hideMenus();
+      applyLogoSizing();
+    }, { passive:true });
+    window.addEventListener('popstate', ()=> hideMenus());
+  }
+
+  // --- Mic glass modal ---
+  function ensureMicGlass(){
+    if(document.getElementById('cssMicGlass')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'cssMicGlass';
+    wrap.innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div class="mic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 14a3 3 0 0 0 3-3V7a3 3 0 1 0-6 0v4a3 3 0 0 0 3 3Z" stroke="rgba(233,255,244,0.95)" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M7 11a5 5 0 0 0 10 0" stroke="rgba(0,255,102,0.95)" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M12 16v3" stroke="rgba(233,255,244,0.95)" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M9 19h6" stroke="rgba(233,255,244,0.95)" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div style="flex:1;">
+            <div class="title">Enable Mic</div>
+            <div class="sub" id="cssMicSub">To awaken CSS Studio, allow microphone access. Then we’ll guide you to login.</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn" id="cssMicLater">Not now</button>
+          <button class="btn primary" id="cssMicGo">Allow Mic</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+
+    const later = document.getElementById('cssMicLater');
+    const go = document.getElementById('cssMicGo');
+
+    later.onclick = ()=>{
+      wrap.style.display = 'none';
+      localStorage.setItem('css_mic_prompt_dismissed', String(Date.now()));
+    };
+
+    go.onclick = async ()=>{
+      try{
+        await startMic();
+        wrap.style.display = 'none';
+        // If not logged in, open user menu to guide login
+        const profile = JSON.parse(localStorage.getItem('css_user') || 'null');
+        if(!profile){
+          const userBtn = document.getElementById('userBtn');
+          if(userBtn) userBtn.click();
+        }
+      }catch(e){
+        const sub = document.getElementById('cssMicSub');
+        if(sub) sub.textContent = 'Mic permission was denied. You can enable it in browser settings and try again.';
+      }
+    };
+  }
+
+  function showMicGlassIfNeeded(){
+    const dismissed = localStorage.getItem('css_mic_prompt_dismissed');
+    // show if never dismissed in last 12h
+    const okToShow = !dismissed || (Date.now() - Number(dismissed) > 12*3600*1000);
+    if(!okToShow) return;
+    const wrap = document.getElementById('cssMicGlass');
+    if(wrap) wrap.style.display = 'flex';
+  }
+
+  async function startMic(){
+    if(state.stream) return state.stream;
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      throw new Error('getUserMedia not supported');
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.stream = stream;
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const src = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    src.connect(analyser);
+    state.analyser = analyser;
+
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+
+    function tick(){
+      analyser.getByteFrequencyData(buf);
+      let sum = 0;
+      for(let i=0;i<buf.length;i++) sum += buf[i];
+      const avg = sum / buf.length / 255; // 0..1
+      const gain = Number(getComputedStyle(document.documentElement).getPropertyValue('--orb-gain')) || 3.2;
+      const orb = clamp(avg * gain, 0, 1);
+      setRootVar('--orb', String(orb));
+      state.raf = requestAnimationFrame(tick);
+    }
+    tick();
+    return stream;
+  }
+
+  // Hide dropdowns when user navigates panels (click any link/button that changes panel)
+  function attachGlobalHide(){
+    document.addEventListener('click', (e)=>{
+      const t = e.target;
+      if(!t) return;
+      // If clicking a panel button/link, close menus
+      if(t.closest && (t.closest('[data-panel]') || t.closest('a[href^="/aop/"]'))){
+        hideMenus();
+      }
+    }, true);
+  }
+
+  async function init(){
+    try{
+      state.settings = await fetchSettings();
+      if(state.settings) applySettingsToCSS(state.settings);
+    }catch(_){}
+
+    applyLogoSizing();
+    buildLangMenu();
+    buildUserMenu();
+    clickOutsideToClose();
+    attachGlobalHide();
+
+    ensureMicGlass();
+    // Show mic glass on first load (even if not logged in) — your request
+    showMicGlassIfNeeded();
+
+    // If the app provides its own panel system, it can listen to this:
+    // window.addEventListener('cssstudio:panel', e=>...)
+  }
+
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', init);
+  }else{
+    init();
+  }
+})();

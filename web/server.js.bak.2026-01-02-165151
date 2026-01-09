@@ -1,0 +1,475 @@
+import express from 'express';
+import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+app.set('trust proxy', true); // behind nginx
+
+// ------------------------
+// Env helpers
+// ------------------------
+function env(k, d = '') {
+  const v = process.env[k];
+  return (v === undefined || v === null || v === '') ? d : String(v);
+}
+function mustEnv(k) {
+  const v = env(k);
+  if (!v) throw new Error(`Missing env: ${k}`);
+  return v;
+}
+
+// Required for signed session cookie
+const SESSION_SECRET = env('CSS_SESSION_SECRET') || env('SESSION_SECRET');
+if (!SESSION_SECRET) {
+  console.error('[cssstudio] FATAL: missing CSS_SESSION_SECRET (or SESSION_SECRET).');
+  process.exit(1);
+}
+
+const NODE_ENV = env('NODE_ENV', 'production');
+const PORT = Number(env('PORT', '3000')) || 3000;
+
+// ------------------------
+// Public dir (prefer /var/www/cssstudio/public, fallback /var/www/cssstudio/web/public)
+// ------------------------
+const PUBLIC_DIR_CANDIDATES = [
+  '/var/www/cssstudio/public',
+  path.join(__dirname, 'public'),
+];
+const PUBLIC_DIR = PUBLIC_DIR_CANDIDATES.find(p => {
+  try { return fs.existsSync(p) && fs.statSync(p).isDirectory(); } catch { return false; }
+}) || path.join(__dirname, 'public');
+
+// ------------------------
+// Default settings payload (keep compatible with your /api/me output)
+// ------------------------
+const DEFAULT_SETTINGS = {
+  uiLanguage: 'en',
+  site: {
+    brandName: 'CSS Studio',
+    tagline: 'Say “CSS”, witness the miracle.',
+    wakeWord: 'CSS',
+    logoMainText: 'CSS',
+    logoSubText: 'STUDIO',
+    accentColor: '#00ff3a'
+  },
+  visuals: {
+    discSize: 280,
+    aura: 18,
+    breathSeconds: 2.6,
+    swirl: 0.18,
+    drift: 0.12,
+    bgPreset: 'green_mystic'
+  },
+  customDomain: { enabled: false, domain: '', dnsTxtToken: '', verifiedAt: 0 }
+};
+
+// ------------------------
+// Cookie utilities
+// ------------------------
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const out = {};
+  header.split(';').forEach(part => {
+    const i = part.indexOf('=');
+    if (i < 0) return;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (!k) return;
+    out[k] = decodeURIComponent(v);
+  });
+  return out;
+}
+
+function isHttps(req) {
+  // trust proxy is enabled; req.secure works with X-Forwarded-Proto
+  return Boolean(req.secure) || String(req.headers['x-forwarded-proto'] || '').includes('https');
+}
+
+function setCookie(res, name, value, opts = {}) {
+  const parts = [`${name}=${encodeURIComponent(value)}`];
+  parts.push(`Path=${opts.path || '/'}`);
+  if (opts.maxAge != null) parts.push(`Max-Age=${Math.floor(opts.maxAge)}`);
+  if (opts.httpOnly !== false) parts.push('HttpOnly');
+  const sameSite = opts.sameSite || 'Lax';
+  parts.push(`SameSite=${sameSite}`);
+  if (opts.secure) parts.push('Secure');
+  // keep it simple; no Domain unless explicitly needed
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function clearCookie(res, name, req, opts = {}) {
+  setCookie(res, name, '', {
+    path: opts.path || '/',
+    maxAge: 0,
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttps(req),
+  });
+}
+
+// ------------------------
+// Signed session cookie (no DB)
+// ------------------------
+const SESSION_COOKIE = env('CSS_SESSION_COOKIE', 'css_session');
+
+function b64url(buf) {
+  return Buffer.from(buf).toString('base64')
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+function b64urlJson(obj) {
+  return b64url(Buffer.from(JSON.stringify(obj), 'utf8'));
+}
+function hmac(data) {
+  return b64url(crypto.createHmac('sha256', SESSION_SECRET).update(data).digest());
+}
+
+function writeSession(res, req, sessionObj) {
+  const payload = b64urlJson(sessionObj);
+  const sig = hmac(payload);
+  const token = `${payload}.${sig}`;
+  setCookie(res, SESSION_COOKIE, token, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttps(req),
+    maxAge: 60 * 60 * 24 * 30 // 30 days
+  });
+  res.set('X-CSS-SESSION', `cookie-${SESSION_COOKIE}`);
+}
+
+function readSession(req) {
+  const c = parseCookies(req);
+  const token = c[SESSION_COOKIE];
+  if (!token) return null;
+  const dot = token.lastIndexOf('.');
+  if (dot < 0) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (hmac(payload) !== sig) return null;
+  try {
+    const json = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+// ------------------------
+// Small helpers
+// ------------------------
+function baseUrl(req) {
+  const proto = isHttps(req) ? 'https' : 'http';
+  const host = req.headers.host;
+  return `${proto}://${host}`;
+}
+
+function randomState() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+function setStateCookie(res, cookieName, state, req) {
+  // IMPORTANT: Path must be "/" so callback sends it too
+  setCookie(res, cookieName, state, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttps(req),
+    maxAge: 60 * 10 // 10 minutes
+  });
+}
+
+async function fetchJson(url, options = {}) {
+  const r = await fetch(url, options);
+  const text = await r.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch {}
+  return { ok: r.ok, status: r.status, text, json };
+}
+
+// ------------------------
+// Routes
+// ------------------------
+app.get('/api/me', (req, res) => {
+  const __loaded = (typeof SettingsStore!=="undefined" && SettingsStore.loadSettings) ? SettingsStore.loadSettings(req) : null;
+
+  const sess = readSession(req);
+  const loggedIn = Boolean(sess && sess.user && sess.user.id);
+  res.json({
+    ok: true,
+    loggedIn,
+    user: loggedIn ? sess.user : null,
+    settings: (sess && sess.settings) ? sess.settings : DEFAULT_SETTINGS
+  });
+});
+
+app.get('/api/logout', (req, res) => {
+  clearCookie(res, SESSION_COOKIE, req);
+  res.json({ ok: true });
+});
+
+// ------------------------
+// OAuth: Google
+// ------------------------
+app.get('/api/auth/google', (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_GOOGLE_CLIENT_ID');
+    const redirectUri = baseUrl(req) + '/oauth/google/callback';
+    const state = randomState();
+    setStateCookie(res, 'css_g_state', state, req);
+
+    const scope = encodeURIComponent('openid email profile');
+    const url =
+      'https://accounts.google.com/o/oauth2/v2/auth' +
+      '?client_id=' + encodeURIComponent(clientId) +
+      '&redirect_uri=' + encodeURIComponent(redirectUri) +
+      '&response_type=code' +
+      '&scope=' + scope +
+      '&state=' + encodeURIComponent(state) +
+      '&access_type=online' +
+      '&prompt=select_account';
+
+    res.redirect(url);
+  } catch (e) { next(e); }
+});
+
+app.get('/oauth/google/callback', async (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_GOOGLE_CLIENT_ID');
+    const clientSecret = mustEnv('CSS_GOOGLE_CLIENT_SECRET');
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+
+    const cookies = parseCookies(req);
+    if (!cookies.css_g_state || cookies.css_g_state !== state) {
+      return res.status(400).send('Bad state');
+    }
+
+    if (!code) return res.status(400).send('Missing code');
+
+    const redirectUri = baseUrl(req) + '/oauth/google/callback';
+
+    const tokenResp = await fetchJson('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body:
+        'code=' + encodeURIComponent(code) +
+        '&client_id=' + encodeURIComponent(clientId) +
+        '&client_secret=' + encodeURIComponent(clientSecret) +
+        '&redirect_uri=' + encodeURIComponent(redirectUri) +
+        '&grant_type=authorization_code'
+    });
+    if (!tokenResp.ok || !tokenResp.json?.access_token) {
+      return res.status(502).send('Google token error: ' + tokenResp.text);
+    }
+
+    const meResp = await fetchJson('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { authorization: 'Bearer ' + tokenResp.json.access_token }
+    });
+    if (!meResp.ok || !meResp.json?.sub) {
+      return res.status(502).send('Google userinfo error: ' + meResp.text);
+    }
+
+    const user = {
+      provider: 'google',
+      id: String(meResp.json.sub),
+      name: String(meResp.json.name || meResp.json.email || 'Google User'),
+      email: String(meResp.json.email || ''),
+      picture: String(meResp.json.picture || '')
+    };
+
+    const old = readSession(req) || {};
+    const settings = old.settings || DEFAULT_SETTINGS;
+  if (__loaded && __loaded.settings) { try { settings = __loaded.settings; } catch(e){} }
+
+
+    writeSession(res, req, { provider: 'google', user, settings, issuedAt: Date.now() });
+    clearCookie(res, 'css_g_state', req);
+    res.redirect('/');
+  } catch (e) { next(e); }
+});
+
+// ------------------------
+// OAuth: GitHub
+// ------------------------
+app.get('/api/auth/github', (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_GITHUB_CLIENT_ID');
+    const redirectUri = baseUrl(req) + '/oauth/github/callback';
+    const state = randomState();
+    setStateCookie(res, 'css_gh_state', state, req);
+
+    const url =
+      'https://github.com/login/oauth/authorize' +
+      '?client_id=' + encodeURIComponent(clientId) +
+      '&redirect_uri=' + encodeURIComponent(redirectUri) +
+      '&scope=' + encodeURIComponent('read:user user:email') +
+      '&state=' + encodeURIComponent(state);
+
+    res.redirect(url);
+  } catch (e) { next(e); }
+});
+
+app.get('/oauth/github/callback', async (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_GITHUB_CLIENT_ID');
+    const clientSecret = mustEnv('CSS_GITHUB_CLIENT_SECRET');
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+
+    const cookies = parseCookies(req);
+    if (!cookies.css_gh_state || cookies.css_gh_state !== state) {
+      return res.status(400).send('Bad state');
+    }
+    if (!code) return res.status(400).send('Missing code');
+
+    const tokenResp = await fetchJson('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'content-type': 'application/x-www-form-urlencoded'
+      },
+      body:
+        'client_id=' + encodeURIComponent(clientId) +
+        '&client_secret=' + encodeURIComponent(clientSecret) +
+        '&code=' + encodeURIComponent(code)
+    });
+
+    const accessToken = tokenResp.json?.access_token;
+    if (!accessToken) return res.status(502).send('GitHub token error: ' + tokenResp.text);
+
+    const meResp = await fetchJson('https://api.github.com/user', {
+      headers: {
+        'accept': 'application/vnd.github+json',
+        'user-agent': 'cssstudio',
+        'authorization': 'Bearer ' + accessToken
+      }
+    });
+    if (!meResp.ok || !meResp.json?.id) return res.status(502).send('GitHub user error: ' + meResp.text);
+
+    // get primary email (optional)
+    let email = '';
+    const emailsResp = await fetchJson('https://api.github.com/user/emails', {
+      headers: {
+        'accept': 'application/vnd.github+json',
+        'user-agent': 'cssstudio',
+        'authorization': 'Bearer ' + accessToken
+      }
+    });
+    if (emailsResp.ok && Array.isArray(emailsResp.json)) {
+      const primary = emailsResp.json.find(x => x && x.primary) || emailsResp.json[0];
+      if (primary && primary.email) email = String(primary.email);
+    }
+
+    const user = {
+      provider: 'github',
+      id: String(meResp.json.id),
+      name: String(meResp.json.name || meResp.json.login || 'GitHub User'),
+      email,
+      picture: String(meResp.json.avatar_url || '')
+    };
+
+    const old = readSession(req) || {};
+    const settings = old.settings || DEFAULT_SETTINGS;
+
+    writeSession(res, req, { provider: 'github', user, settings, issuedAt: Date.now() });
+    clearCookie(res, 'css_gh_state', req);
+    res.redirect('/');
+  } catch (e) { next(e); }
+});
+
+// ------------------------
+// OAuth: Facebook
+// ------------------------
+app.get('/api/auth/facebook', (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_FACEBOOK_CLIENT_ID');
+    const redirectUri = baseUrl(req) + '/oauth/facebook/callback';
+    const state = randomState();
+    setStateCookie(res, 'css_fb_state', state, req);
+
+    const url =
+      'https://www.facebook.com/v19.0/dialog/oauth' +
+      '?client_id=' + encodeURIComponent(clientId) +
+      '&redirect_uri=' + encodeURIComponent(redirectUri) +
+      '&state=' + encodeURIComponent(state) +
+      '&scope=' + encodeURIComponent('email,public_profile');
+
+    res.redirect(url);
+  } catch (e) { next(e); }
+});
+
+app.get('/oauth/facebook/callback', async (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_FACEBOOK_CLIENT_ID');
+    const clientSecret = mustEnv('CSS_FACEBOOK_CLIENT_SECRET');
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+
+    const cookies = parseCookies(req);
+    if (!cookies.css_fb_state || cookies.css_fb_state !== state) {
+      return res.status(400).send('Bad state');
+    }
+    if (!code) return res.status(400).send('Missing code');
+
+    const redirectUri = baseUrl(req) + '/oauth/facebook/callback';
+    const tokenUrl =
+      'https://graph.facebook.com/v19.0/oauth/access_token' +
+      '?client_id=' + encodeURIComponent(clientId) +
+      '&client_secret=' + encodeURIComponent(clientSecret) +
+      '&redirect_uri=' + encodeURIComponent(redirectUri) +
+      '&code=' + encodeURIComponent(code);
+
+    const tokenResp = await fetchJson(tokenUrl);
+    const accessToken = tokenResp.json?.access_token;
+    if (!accessToken) return res.status(502).send('Facebook token error: ' + tokenResp.text);
+
+    const meUrl =
+      'https://graph.facebook.com/me' +
+      '?fields=' + encodeURIComponent('id,name,email,picture') +
+      '&access_token=' + encodeURIComponent(accessToken);
+
+    const meResp = await fetchJson(meUrl);
+    if (!meResp.ok || !meResp.json?.id) return res.status(502).send('Facebook user error: ' + meResp.text);
+
+    let pic = '';
+    if (meResp.json.picture?.data?.url) pic = String(meResp.json.picture.data.url);
+
+    const user = {
+      provider: 'facebook',
+      id: String(meResp.json.id),
+      name: String(meResp.json.name || 'Facebook User'),
+      email: String(meResp.json.email || ''),
+      picture: pic
+    };
+
+    const old = readSession(req) || {};
+    const settings = old.settings || DEFAULT_SETTINGS;
+
+    writeSession(res, req, { provider: 'facebook', user, settings, issuedAt: Date.now() });
+    clearCookie(res, 'css_fb_state', req);
+    res.redirect('/');
+  } catch (e) { next(e); }
+});
+
+// ------------------------
+// Static
+// ------------------------
+app.use(express.static(PUBLIC_DIR, { maxAge: '1h', etag: true }));
+app.get('/', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+
+// Error handler
+app.use((err, req, res, next) => {
+  const code = err.status || 500;
+  res.status(code).send(String(err?.stack || err?.message || err));
+});
+
+// Start
+app.listen(PORT, '127.0.0.1', () => {
+  console.log('[cssstudio] public_dir=' + PUBLIC_DIR);
+  console.log('[cssstudio] listening on http://127.0.0.1:' + PORT);
+});

@@ -1,0 +1,891 @@
+/* CSS Studio server.cjs — CJS, Node 20+ (uses global fetch) */
+const express = require("express");
+const cookieParser = require("cookie-parser");
+const crypto = require("crypto");
+const path = require("path");
+const fs = require("fs");
+const sqlite3 = require("sqlite3").verbose();
+
+const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
+const BASE_URL = String(process.env.CSS_BASE_URL || "").trim() || "https://cssstudio.app";
+const SESSION_SECRET = String(process.env.CSS_SESSION_SECRET || "change-me");
+const ADMIN_EMAILS = String(process.env.CSS_ADMIN_EMAILS || "jingdudc@gmail.com")
+  .split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+
+const STRIPE_SECRET_KEY = String(process.env.STRIPE_SECRET_KEY || "").trim();
+const STRIPE_WEBHOOK_SECRET = String(process.env.STRIPE_WEBHOOK_SECRET || "").trim();
+const STRIPE_PRICE_CREATOR = String(process.env.STRIPE_PRICE_CREATOR || "").trim();
+
+const app = express();
+app.disable("x-powered-by");
+
+const ROOT = path.resolve(__dirname, "..");
+const PUBLIC_DIR = path.join(ROOT, "public");
+const DATA_DIR = path.join(ROOT, "data");
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const DB_PATH = path.join(DATA_DIR, "cssstudio.db");
+
+const db = new sqlite3.Database(DB_PATH);
+function run(sql, params = []) {
+  return new Promise((res, rej) => db.run(sql, params, function (err) { err ? rej(err) : res(this); }));
+}
+function get(sql, params = []) {
+  return new Promise((res, rej) => db.get(sql, params, (err, row) => err ? rej(err) : res(row)));
+}
+function all(sql, params = []) {
+  return new Promise((res, rej) => db.all(sql, params, (err, rows) => err ? rej(err) : res(rows)));
+}
+
+function nowMs(){ return Date.now(); }
+function uuid(){ return crypto.randomUUID(); }
+function hmac(s){ return crypto.createHmac("sha256", SESSION_SECRET).update(s).digest("hex"); }
+function b64u(buf){ return Buffer.from(buf).toString("base64url"); }
+function json(x){ return JSON.stringify(x); }
+function safeUrl(u){
+  try { const x = new URL(u); return x.toString(); } catch { return ""; }
+}
+
+async function migrate(){
+  await run(`PRAGMA journal_mode=WAL;`);
+  await run(`PRAGMA foreign_keys=ON;`);
+
+  await run(`CREATE TABLE IF NOT EXISTS users(
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    provider_user_id TEXT NOT NULL,
+    email TEXT,
+    name TEXT,
+    avatar_url TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(provider, provider_user_id)
+  );`);
+
+  await run(`CREATE TABLE IF NOT EXISTS sessions(
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  );`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);`);
+
+  await run(`CREATE TABLE IF NOT EXISTS works(
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,               -- song|opera|video
+    title TEXT NOT NULL,
+    style TEXT NOT NULL,
+    payload_json TEXT NOT NULL,       -- standard payload
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  );`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_works_user ON works(user_id);`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_works_deleted ON works(deleted_at);`);
+
+  await run(`CREATE TABLE IF NOT EXISTS work_versions(
+    id TEXT PRIMARY KEY,
+    work_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(work_id) REFERENCES works(id),
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  );`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_work_versions_work ON work_versions(work_id);`);
+
+  await run(`CREATE TABLE IF NOT EXISTS panels(
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    type TEXT NOT NULL, -- page|modal|widget
+    title_i18n_json TEXT NOT NULL,
+    schema_json TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    order_index INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY(owner_user_id) REFERENCES users(id)
+  );`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_panels_owner ON panels(owner_user_id);`);
+
+  await run(`CREATE TABLE IF NOT EXISTS announcements(
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL,
+    content_i18n_json TEXT NOT NULL,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY(owner_user_id) REFERENCES users(id)
+  );`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_anno_time ON announcements(starts_at, ends_at);`);
+
+  await run(`CREATE TABLE IF NOT EXISTS subscriptions(
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    status TEXT NOT NULL,           -- none|trialing|active|past_due|canceled
+    stripe_customer_id TEXT,
+    stripe_subscription_id TEXT,
+    trial_ends_at INTEGER NOT NULL DEFAULT 0,
+    current_period_end INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  );`);
+  await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_sub_user ON subscriptions(user_id);`);
+
+  await run(`CREATE TABLE IF NOT EXISTS usage_daily(
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    day_yyyymmdd TEXT NOT NULL,
+    gen_count INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(user_id, day_yyyymmdd),
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  );`);
+
+  // default policy: free 10/day, creator plan full
+  await run(`CREATE TABLE IF NOT EXISTS plan_policy(
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    policy_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(name)
+  );`);
+  const defaultPolicy = {
+    free: { daily_generate_limit: 10, panels: ["home","feed","listen","watch","creator","works","subscribe","feedback","settings"], features: { oauth:true, saveWorks:true } },
+    creator: { daily_generate_limit: 9999, panels: ["*"], features: { all:true }, trial_days: 90, price_monthly_usd: 0.99 }
+  };
+  const exists = await get(`SELECT id FROM plan_policy WHERE name=?`, ["default"]);
+  if (!exists) {
+    await run(`INSERT INTO plan_policy(id,name,policy_json,created_at,updated_at) VALUES(?,?,?,?,?)`,
+      [uuid(), "default", json(defaultPolicy), nowMs(), nowMs()]);
+  }
+}
+
+function setCookie(res, name, value, opts = {}){
+  const base = {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: true,
+    path: "/",
+    ...opts
+  };
+  res.cookie(name, value, base);
+}
+
+async function createSession(res, userId){
+  const sid = uuid();
+  const now = nowMs();
+  const ttlMs = 1000 * 60 * 60 * 24 * 30; // 30 days
+  await run(`INSERT INTO sessions(id,user_id,created_at,expires_at) VALUES(?,?,?,?)`, [sid, userId, now, now + ttlMs]);
+  const token = `${sid}.${hmac(sid)}`;
+  setCookie(res, "css_session", token, { maxAge: ttlMs });
+}
+
+async function getUserFromReq(req){
+  const token = req.cookies.css_session || "";
+  const [sid, sig] = token.split(".");
+  if (!sid || !sig) return null;
+  if (hmac(sid) !== sig) return null;
+  const s = await get(`SELECT * FROM sessions WHERE id=?`, [sid]).catch(()=>null);
+  if (!s) return null;
+  if (Number(s.expires_at) < nowMs()) return null;
+  const u = await get(`SELECT * FROM users WHERE id=?`, [s.user_id]).catch(()=>null);
+  return u || null;
+}
+
+function requireAuth(req,res,next){
+  getUserFromReq(req).then(u=>{
+    if(!u) return res.status(401).json({ok:false,error:"unauthorized"});
+    req.user=u; next();
+  }).catch(e=>res.status(500).json({ok:false,error:String(e)}));
+}
+function requireAdmin(req,res,next){
+  requireAuth(req,res,()=>{
+    const email = String(req.user.email||"").toLowerCase();
+    if (!ADMIN_EMAILS.includes(email)) return res.status(403).json({ok:false,error:"forbidden"});
+    next();
+  });
+}
+
+function providerConfig(){
+  return {
+    google: {
+      clientId: String(process.env.CSS_GOOGLE_CLIENT_ID||"").trim(),
+      clientSecret: String(process.env.CSS_GOOGLE_CLIENT_SECRET||"").trim(),
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+      tokenUrl: "https://oauth2.googleapis.com/token",
+      userUrl: "https://openidconnect.googleapis.com/v1/userinfo",
+      scope: "openid email profile",
+      cbPath: "/oauth/google/callback"
+    },
+    github: {
+      clientId: String(process.env.CSS_GITHUB_CLIENT_ID||"").trim(),
+      clientSecret: String(process.env.CSS_GITHUB_CLIENT_SECRET||"").trim(),
+      authUrl: "https://github.com/login/oauth/authorize",
+      tokenUrl: "https://github.com/login/oauth/access_token",
+      userUrl: "https://api.github.com/user",
+      scope: "read:user user:email",
+      cbPath: "/oauth/github/callback"
+    },
+    facebook: {
+      clientId: String(process.env.CSS_FACEBOOK_CLIENT_ID||"").trim(),
+      clientSecret: String(process.env.CSS_FACEBOOK_CLIENT_SECRET||"").trim(),
+      authUrl: "https://www.facebook.com/v19.0/dialog/oauth",
+      tokenUrl: "https://graph.facebook.com/v19.0/oauth/access_token",
+      userUrl: "https://graph.facebook.com/me?fields=id,name,email,picture",
+      scope: "email public_profile",
+      cbPath: "/oauth/facebook/callback"
+    },
+    wechat: {
+      appid: String(process.env.CSS_WECHAT_CLIENT_ID||"").trim(),
+      secret: String(process.env.CSS_WECHAT_CLIENT_SECRET||"").trim(),
+      mode: String(process.env.CSS_WECHAT_MODE||"qrconnect").trim().toLowerCase() || "qrconnect",
+      cbPath: "/oauth/wechat/callback"
+    }
+  };
+}
+
+function buildState(){
+  return crypto.randomBytes(24).toString("hex");
+}
+
+async function fetchJson(url, opts){
+  const r = await fetch(url, opts);
+  const ct = (r.headers.get("content-type")||"").toLowerCase();
+  const text = await r.text();
+  if (!r.ok) throw new Error(`HTTP ${r.status} ${r.statusText} :: ${text.slice(0,300)}`);
+  if (ct.includes("application/json")) return JSON.parse(text);
+  // github token endpoint can return urlencoded when Accept not json
+  if (text.includes("=") && text.includes("&")) {
+    const sp = new URLSearchParams(text);
+    const obj = {};
+    for (const [k,v] of sp.entries()) obj[k]=v;
+    return obj;
+  }
+  return JSON.parse(text);
+}
+
+function appUrl(p){ return safeUrl(BASE_URL.replace(/\/+$/,"") + p); }
+
+function defaultSettings(){
+  return {
+    uiLanguage: "en",
+    site: { brandName:"CSS Studio", tagline:"Say “CSS”, witness the miracle.", wakeWord:"CSS", logoMainText:"CSS", logoSubText:"STUDIO", accentColor:"#00ff3a" },
+    visuals: {
+      discSize: 360, aura: 22, breathSeconds: 2.8,
+      swirl: 0.18, drift: 0.12,
+      bgPreset: "green_mystic",
+      glassMode: true,
+      auraBoost: 2.8,         // make it sensitive
+      logoDesktopWidthFrac: 0.20, // 1/5
+      logoMobileWidthFrac: 0.33   // 1/3
+    },
+    i18n: { enabled:true, popular:["en","zh","es","fr","de","ja","ko","pt","it","hi"], showAll:false },
+    subscription: {
+      freeDailyLimit: 10,
+      creatorTrialDays: 90,
+      creatorPriceMonthlyUSD: 0.99
+    },
+    panels: { showUnauthedMenuOnTapSeconds: 5 }
+  };
+}
+
+// Body parsing
+app.use((req,res,next)=>{
+  res.setHeader("Cache-Control","no-store");
+  next();
+});
+app.use(cookieParser());
+app.use(express.json({ limit:"2mb" })); // for normal JSON
+
+// Stripe webhook requires raw
+app.post("/api/stripe/webhook",
+  express.raw({ type: "*/*", limit:"2mb" }),
+  async (req,res)=>{
+    try{
+      if(!STRIPE_SECRET_KEY || !STRIPE_WEBHOOK_SECRET) return res.status(400).send("stripe not configured");
+      const Stripe = require("stripe");
+      const stripe = Stripe(STRIPE_SECRET_KEY);
+      const sig = req.headers["stripe-signature"];
+      const event = stripe.webhooks.constructEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
+
+      if(event.type === "checkout.session.completed"){
+        const s = event.data.object;
+        const userId = String(s.client_reference_id || "");
+        const subId = String(s.subscription || "");
+        const custId = String(s.customer || "");
+        const now = nowMs();
+        if(userId){
+          const row = await get(`SELECT id FROM subscriptions WHERE user_id=?`, [userId]).catch(()=>null);
+          if(row){
+            await run(`UPDATE subscriptions SET status=?, stripe_customer_id=?, stripe_subscription_id=?, updated_at=? WHERE user_id=?`,
+              ["active", custId||null, subId||null, now, userId]);
+          }else{
+            await run(`INSERT INTO subscriptions(id,user_id,status,stripe_customer_id,stripe_subscription_id,trial_ends_at,current_period_end,created_at,updated_at)
+              VALUES(?,?,?,?,?,?,?,?,?)`,
+              [uuid(), userId, "active", custId||null, subId||null, 0, 0, now, now]);
+          }
+        }
+      }
+      return res.json({received:true});
+    }catch(e){
+      return res.status(400).send(String(e));
+    }
+  }
+);
+
+// Serve static
+app.use("/public", express.static(PUBLIC_DIR, { maxAge: "1h", etag: true }));
+
+// Home clean domain => /
+app.get("/", (req,res)=> res.redirect(302, "/app"));
+app.get("/app", (req,res)=> res.sendFile(path.join(PUBLIC_DIR, "index.html")));
+app.get("/app/:panel", (req,res)=> res.sendFile(path.join(PUBLIC_DIR, "index.html")));
+
+// Health
+app.get("/api/health", (req,res)=> res.json({ ok:true, ts: nowMs() }));
+
+// Me + settings
+app.get("/api/me", async (req,res)=>{
+  const u = await getUserFromReq(req);
+  const settings = defaultSettings();
+  if(!u) return res.json({ ok:true, loggedIn:false, user:null, settings });
+  return res.json({
+    ok:true, loggedIn:true,
+    user: { id:u.id, email:u.email, name:u.name, avatar_url:u.avatar_url, provider:u.provider },
+    settings,
+    isAdmin: ADMIN_EMAILS.includes(String(u.email||"").toLowerCase())
+  });
+});
+
+app.get("/api/logout", async (req,res)=>{
+  setCookie(res, "css_session", "", { maxAge: 0 });
+  setCookie(res, "css_g_state", "", { maxAge: 0 });
+  setCookie(res, "css_gh_state", "", { maxAge: 0 });
+  setCookie(res, "css_fb_state", "", { maxAge: 0 });
+  setCookie(res, "css_wx_state", "", { maxAge: 0 });
+  res.json({ ok:true });
+});
+
+// ---------- OAuth start ----------
+app.get("/api/auth/:provider", async (req,res)=>{
+  const p = String(req.params.provider||"").trim().toLowerCase();
+  const cfg = providerConfig();
+  if(!cfg[p]) return res.status(404).send("unknown provider");
+
+  const state = buildState();
+  const maxAge = 10*60*1000;
+
+  if(p==="google"){
+    setCookie(res,"css_g_state",state,{maxAge});
+    const c = cfg.google;
+    const redirectUri = appUrl(c.cbPath);
+    const u = new URL(c.authUrl);
+    u.searchParams.set("client_id", c.clientId||"");
+    u.searchParams.set("redirect_uri", redirectUri);
+    u.searchParams.set("response_type","code");
+    u.searchParams.set("scope", c.scope);
+    u.searchParams.set("state", state);
+    u.searchParams.set("prompt","select_account");
+    return res.redirect(302,u.toString());
+  }
+  if(p==="github"){
+    setCookie(res,"css_gh_state",state,{maxAge});
+    const c = cfg.github;
+    const redirectUri = appUrl(c.cbPath);
+    const u = new URL(c.authUrl);
+    u.searchParams.set("client_id", c.clientId||"");
+    u.searchParams.set("redirect_uri", redirectUri);
+    u.searchParams.set("scope", c.scope);
+    u.searchParams.set("state", state);
+    return res.redirect(302,u.toString());
+  }
+  if(p==="facebook"){
+    setCookie(res,"css_fb_state",state,{maxAge});
+    const c = cfg.facebook;
+    const redirectUri = appUrl(c.cbPath);
+    const u = new URL(c.authUrl);
+    u.searchParams.set("client_id", c.clientId||"");
+    u.searchParams.set("redirect_uri", redirectUri);
+    u.searchParams.set("response_type","code");
+    u.searchParams.set("scope", c.scope);
+    u.searchParams.set("state", state);
+    return res.redirect(302,u.toString());
+  }
+  if(p==="wechat"){
+    setCookie(res,"css_wx_state",state,{maxAge});
+    const c = cfg.wechat;
+    const redirectUri = appUrl(c.cbPath);
+    const base = c.mode==="oauth2" ? "https://open.weixin.qq.com/connect/oauth2/authorize" : "https://open.weixin.qq.com/connect/qrconnect";
+    const u = new URL(base);
+    u.searchParams.set("appid", c.appid||"");
+    u.searchParams.set("redirect_uri", redirectUri);
+    u.searchParams.set("response_type","code");
+    u.searchParams.set("scope", c.mode==="oauth2" ? "snsapi_userinfo" : "snsapi_login");
+    u.searchParams.set("state", state);
+    u.hash = "#wechat_redirect";
+    return res.redirect(302,u.toString());
+  }
+  return res.status(500).send("not implemented");
+});
+
+// ---------- OAuth callbacks ----------
+async function upsertUser({provider, providerUserId, email, name, avatarUrl}){
+  const now = nowMs();
+  let u = await get(`SELECT * FROM users WHERE provider=? AND provider_user_id=?`, [provider, providerUserId]).catch(()=>null);
+  if(u){
+    await run(`UPDATE users SET email=?, name=?, avatar_url=?, updated_at=? WHERE id=?`,
+      [email||null, name||null, avatarUrl||null, now, u.id]);
+    u = await get(`SELECT * FROM users WHERE id=?`, [u.id]);
+    return u;
+  }
+  const id = uuid();
+  await run(`INSERT INTO users(id,provider,provider_user_id,email,name,avatar_url,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`,
+    [id, provider, providerUserId, email||null, name||null, avatarUrl||null, now, now]);
+  return await get(`SELECT * FROM users WHERE id=?`, [id]);
+}
+
+app.get("/oauth/google/callback", async (req,res)=>{
+  try{
+    const state = String(req.query.state||"");
+    if(!state || state !== String(req.cookies.css_g_state||"")) return res.status(400).send("bad state");
+    const code = String(req.query.code||"");
+    const c = providerConfig().google;
+    if(!c.clientId || !c.clientSecret) return res.status(500).send("Google not configured");
+    const redirectUri = appUrl(c.cbPath);
+
+    const token = await fetchJson(c.tokenUrl, {
+      method:"POST",
+      headers:{ "content-type":"application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code, client_id:c.clientId, client_secret:c.clientSecret, redirect_uri:redirectUri, grant_type:"authorization_code"
+      }).toString()
+    });
+    const accessToken = token.access_token;
+    const user = await fetchJson(c.userUrl, {
+      headers:{ "authorization": `Bearer ${accessToken}` }
+    });
+    const u = await upsertUser({
+      provider:"google",
+      providerUserId: String(user.sub||user.id||""),
+      email: String(user.email||""),
+      name: String(user.name||user.email||""),
+      avatarUrl: String(user.picture||"")
+    });
+    await createSession(res, u.id);
+    return res.redirect(302, "/app");
+  }catch(e){
+    return res.status(500).send(String(e));
+  }
+});
+
+app.get("/oauth/github/callback", async (req,res)=>{
+  try{
+    const state = String(req.query.state||"");
+    if(!state || state !== String(req.cookies.css_gh_state||"")) return res.status(400).send("bad state");
+    const code = String(req.query.code||"");
+    const c = providerConfig().github;
+    if(!c.clientId || !c.clientSecret) return res.status(500).send("GitHub not configured");
+    const redirectUri = appUrl(c.cbPath);
+
+    const tok = await fetchJson(c.tokenUrl, {
+      method:"POST",
+      headers:{
+        "content-type":"application/x-www-form-urlencoded",
+        "accept":"application/json"
+      },
+      body: new URLSearchParams({
+        client_id:c.clientId, client_secret:c.clientSecret, code, redirect_uri:redirectUri, state
+      }).toString()
+    });
+    const accessToken = tok.access_token || tok.token || "";
+    if(!accessToken) throw new Error("No access_token from GitHub");
+    const user = await fetchJson(c.userUrl, {
+      headers:{
+        "authorization": `Bearer ${accessToken}`,
+        "user-agent":"cssstudio"
+      }
+    });
+
+    // email may be null; try extra endpoint
+    let email = user.email || "";
+    if(!email){
+      try{
+        const emails = await fetchJson("https://api.github.com/user/emails",{
+          headers:{ "authorization":`Bearer ${accessToken}`, "user-agent":"cssstudio" }
+        });
+        const primary = Array.isArray(emails) ? emails.find(x=>x.primary) : null;
+        email = primary?.email || (emails?.[0]?.email || "");
+      }catch{}
+    }
+
+    const u = await upsertUser({
+      provider:"github",
+      providerUserId: String(user.id||""),
+      email: String(email||""),
+      name: String(user.name||user.login||email||""),
+      avatarUrl: String(user.avatar_url||"")
+    });
+    await createSession(res, u.id);
+    return res.redirect(302, "/app");
+  }catch(e){
+    return res.status(500).send(String(e));
+  }
+});
+
+app.get("/oauth/facebook/callback", async (req,res)=>{
+  try{
+    const state = String(req.query.state||"");
+    if(!state || state !== String(req.cookies.css_fb_state||"")) return res.status(400).send("bad state");
+    const code = String(req.query.code||"");
+    const c = providerConfig().facebook;
+    if(!c.clientId || !c.clientSecret) return res.status(500).send("Facebook not configured");
+    const redirectUri = appUrl(c.cbPath);
+
+    const tokenUrl = new URL(c.tokenUrl);
+    tokenUrl.searchParams.set("client_id", c.clientId);
+    tokenUrl.searchParams.set("client_secret", c.clientSecret);
+    tokenUrl.searchParams.set("redirect_uri", redirectUri);
+    tokenUrl.searchParams.set("code", code);
+
+    const tok = await fetchJson(tokenUrl.toString(), { method:"GET" });
+    const accessToken = tok.access_token || "";
+    if(!accessToken) throw new Error("No access_token from Facebook");
+
+    const user = await fetchJson(`${c.userUrl}&access_token=${encodeURIComponent(accessToken)}`, { method:"GET" });
+    const avatar = user.picture?.data?.url || "";
+    const u = await upsertUser({
+      provider:"facebook",
+      providerUserId: String(user.id||""),
+      email: String(user.email||""),
+      name: String(user.name||user.email||""),
+      avatarUrl: String(avatar||"")
+    });
+    await createSession(res, u.id);
+    return res.redirect(302, "/app");
+  }catch(e){
+    return res.status(500).send(String(e));
+  }
+});
+
+// WeChat callback: code -> access_token -> userinfo -> user+session
+app.get("/oauth/wechat/callback", async (req,res)=>{
+  try{
+    const state = String(req.query.state||"");
+    if(!state || state !== String(req.cookies.css_wx_state||"")) return res.status(400).send("bad state");
+    const code = String(req.query.code||"");
+    const c = providerConfig().wechat;
+    if(!c.appid || !c.secret) return res.status(500).send("WeChat not configured");
+
+    const tokenU = new URL("https://api.weixin.qq.com/sns/oauth2/access_token");
+    tokenU.searchParams.set("appid", c.appid);
+    tokenU.searchParams.set("secret", c.secret);
+    tokenU.searchParams.set("code", code);
+    tokenU.searchParams.set("grant_type", "authorization_code");
+
+    const tok = await fetchJson(tokenU.toString(), { method:"GET" });
+    if(tok.errcode) throw new Error(`WeChat token error ${tok.errcode}: ${tok.errmsg}`);
+    const access_token = tok.access_token;
+    const openid = tok.openid;
+
+    const userU = new URL("https://api.weixin.qq.com/sns/userinfo");
+    userU.searchParams.set("access_token", access_token);
+    userU.searchParams.set("openid", openid);
+    userU.searchParams.set("lang", "en");
+
+    const wu = await fetchJson(userU.toString(), { method:"GET" });
+    if(wu.errcode) throw new Error(`WeChat userinfo error ${wu.errcode}: ${wu.errmsg}`);
+
+    // WeChat may not provide email; we store synthetic email-like label
+    const nick = String(wu.nickname||"wechat_user");
+    const avatar = String(wu.headimgurl||"");
+    const pseudoEmail = ""; // keep empty; admin can still be google email
+
+    const u = await upsertUser({
+      provider:"wechat",
+      providerUserId: String(wu.openid||openid||""),
+      email: pseudoEmail,
+      name: nick,
+      avatarUrl: avatar
+    });
+
+    await createSession(res, u.id);
+    return res.redirect(302, "/app");
+  }catch(e){
+    return res.status(500).send(String(e));
+  }
+});
+
+// ---------- Works (soft delete + versioning) ----------
+const STANDARD_PAYLOAD = {
+  // Standard payload directory structure (client uses this)
+  // work.payload_json should conform to:
+  // {
+  //   schemaVersion: 1,
+  //   kind: "song"|"opera"|"video",
+  //   title: "...",
+  //   style: "...",
+  //   lyric: { template:"jingdian_10", sections:[{key:"Verse 1", label:"[Verse 1: ...]", text:"..."}, ...], wiki:"[WIKI]..." },
+  //   media: { coverImage:"/public/...", backgroundImage:"/public/...", audioSrc:"/public/...", videoSrc:"/public/..." },
+  //   meta: { createdBy:"userId", language:"en", tags:[] }
+  // }
+};
+
+function dayKeyUTC(){
+  const d = new Date();
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth()+1).padStart(2,"0");
+  const dd = String(d.getUTCDate()).padStart(2,"0");
+  return `${y}${m}${dd}`;
+}
+
+async function getPolicy(){
+  const row = await get(`SELECT policy_json FROM plan_policy WHERE name=?`, ["default"]).catch(()=>null);
+  return row ? JSON.parse(row.policy_json) : null;
+}
+
+async function getSubStatus(userId){
+  const row = await get(`SELECT * FROM subscriptions WHERE user_id=?`, [userId]).catch(()=>null);
+  if(!row) return { plan:"free", status:"none" };
+  const st = String(row.status||"none");
+  const now = nowMs();
+  const trialEnds = Number(row.trial_ends_at||0);
+  if(st==="active") return { plan:"creator", status:"active" };
+  if(st==="trialing" && trialEnds>now) return { plan:"creator", status:"trialing" };
+  return { plan:"free", status:st };
+}
+
+async function assertDailyLimit(userId){
+  const policy = await getPolicy();
+  const sub = await getSubStatus(userId);
+  const plan = sub.plan;
+  const lim = plan==="creator" ? (policy.creator?.daily_generate_limit ?? 9999) : (policy.free?.daily_generate_limit ?? 10);
+  const key = dayKeyUTC();
+  const row = await get(`SELECT * FROM usage_daily WHERE user_id=? AND day_yyyymmdd=?`, [userId, key]).catch(()=>null);
+  if(!row){
+    await run(`INSERT INTO usage_daily(id,user_id,day_yyyymmdd,gen_count,created_at,updated_at) VALUES(?,?,?,?,?,?)`,
+      [uuid(), userId, key, 0, nowMs(), nowMs()]);
+    return { ok:true, limit:lim, used:0 };
+  }
+  const used = Number(row.gen_count||0);
+  if(used >= lim) return { ok:false, limit:lim, used };
+  return { ok:true, limit:lim, used };
+}
+
+async function bumpDailyUse(userId){
+  const key = dayKeyUTC();
+  const row = await get(`SELECT * FROM usage_daily WHERE user_id=? AND day_yyyymmdd=?`, [userId, key]).catch(()=>null);
+  if(!row){
+    await run(`INSERT INTO usage_daily(id,user_id,day_yyyymmdd,gen_count,created_at,updated_at) VALUES(?,?,?,?,?,?)`,
+      [uuid(), userId, key, 1, nowMs(), nowMs()]);
+  }else{
+    await run(`UPDATE usage_daily SET gen_count=gen_count+1, updated_at=? WHERE id=?`, [nowMs(), row.id]);
+  }
+}
+
+app.get("/api/works", requireAuth, async (req,res)=>{
+  const rows = await all(`SELECT * FROM works WHERE user_id=? AND deleted_at=0 ORDER BY updated_at DESC`, [req.user.id]);
+  res.json({ ok:true, works: rows.map(r=>({ ...r, payload: JSON.parse(r.payload_json) })) });
+});
+
+app.post("/api/works", requireAuth, async (req,res)=>{
+  const limit = await assertDailyLimit(req.user.id);
+  if(!limit.ok) return res.status(402).json({ok:false, error:"daily_limit_reached", ...limit});
+
+  const body = req.body || {};
+  const kind = String(body.kind||"song");
+  const title = String(body.title||"Untitled").slice(0,160);
+  const style = String(body.style||"").slice(0,1000);
+
+  const payload = body.payload || {
+    schemaVersion: 1,
+    kind, title, style,
+    lyric: body.lyric || null,
+    media: body.media || {},
+    meta: { createdBy: req.user.id, language: body.language || "en", tags: body.tags || [] }
+  };
+
+  const id = uuid();
+  const now = nowMs();
+  await run(`INSERT INTO works(id,user_id,kind,title,style,payload_json,created_at,updated_at,deleted_at,version)
+            VALUES(?,?,?,?,?,?,?,?,?,?)`,
+            [id, req.user.id, kind, title, style, json(payload), now, now, 0, 1]);
+  await run(`INSERT INTO work_versions(id,work_id,user_id,version,snapshot_json,created_at)
+            VALUES(?,?,?,?,?,?)`, [uuid(), id, req.user.id, 1, json(payload), now]);
+  await bumpDailyUse(req.user.id);
+
+  const row = await get(`SELECT * FROM works WHERE id=?`, [id]);
+  res.json({ ok:true, work: { ...row, payload } });
+});
+
+app.put("/api/works/:id", requireAuth, async (req,res)=>{
+  const id = String(req.params.id||"");
+  const row = await get(`SELECT * FROM works WHERE id=? AND user_id=?`, [id, req.user.id]).catch(()=>null);
+  if(!row) return res.status(404).json({ok:false, error:"not_found"});
+  if(Number(row.deleted_at||0)!==0) return res.status(409).json({ok:false, error:"deleted"});
+
+  const body = req.body || {};
+  const title = String(body.title ?? row.title).slice(0,160);
+  const style = String(body.style ?? row.style).slice(0,1000);
+  const payload = body.payload || JSON.parse(row.payload_json);
+
+  const nextV = Number(row.version||1)+1;
+  const now = nowMs();
+  await run(`UPDATE works SET title=?, style=?, payload_json=?, updated_at=?, version=? WHERE id=?`,
+    [title, style, json(payload), now, nextV, id]);
+  await run(`INSERT INTO work_versions(id,work_id,user_id,version,snapshot_json,created_at)
+            VALUES(?,?,?,?,?,?)`, [uuid(), id, req.user.id, nextV, json(payload), now]);
+
+  const updated = await get(`SELECT * FROM works WHERE id=?`, [id]);
+  res.json({ ok:true, work: { ...updated, payload } });
+});
+
+app.delete("/api/works/:id", requireAuth, async (req,res)=>{
+  const id = String(req.params.id||"");
+  const row = await get(`SELECT * FROM works WHERE id=? AND user_id=?`, [id, req.user.id]).catch(()=>null);
+  if(!row) return res.status(404).json({ok:false, error:"not_found"});
+  const now = nowMs();
+  await run(`UPDATE works SET deleted_at=?, updated_at=? WHERE id=?`, [now, now, id]);
+  res.json({ ok:true, softDeleted:true });
+});
+
+app.get("/api/works/:id/versions", requireAuth, async (req,res)=>{
+  const id = String(req.params.id||"");
+  const row = await get(`SELECT * FROM works WHERE id=? AND user_id=?`, [id, req.user.id]).catch(()=>null);
+  if(!row) return res.status(404).json({ok:false, error:"not_found"});
+  const rows = await all(`SELECT version, created_at FROM work_versions WHERE work_id=? ORDER BY version DESC`, [id]);
+  res.json({ ok:true, versions: rows });
+});
+
+app.post("/api/works/:id/restore", requireAuth, async (req,res)=>{
+  const id = String(req.params.id||"");
+  const v = Number(req.body?.version||0);
+  if(!v) return res.status(400).json({ok:false, error:"missing_version"});
+  const row = await get(`SELECT * FROM works WHERE id=? AND user_id=?`, [id, req.user.id]).catch(()=>null);
+  if(!row) return res.status(404).json({ok:false, error:"not_found"});
+  const snap = await get(`SELECT * FROM work_versions WHERE work_id=? AND version=?`, [id, v]).catch(()=>null);
+  if(!snap) return res.status(404).json({ok:false, error:"version_not_found"});
+
+  const payload = JSON.parse(snap.snapshot_json);
+  const nextV = Number(row.version||1)+1;
+  const now = nowMs();
+  await run(`UPDATE works SET payload_json=?, updated_at=?, version=?, deleted_at=0 WHERE id=?`,
+    [json(payload), now, nextV, id]);
+  await run(`INSERT INTO work_versions(id,work_id,user_id,version,snapshot_json,created_at)
+            VALUES(?,?,?,?,?,?)`, [uuid(), id, req.user.id, nextV, json(payload), now]);
+
+  const updated = await get(`SELECT * FROM works WHERE id=?`, [id]);
+  res.json({ ok:true, work:{...updated, payload} });
+});
+
+// ---------- Admin: Panels Builder ----------
+app.get("/api/admin/panels", requireAdmin, async (req,res)=>{
+  const rows = await all(`SELECT * FROM panels WHERE owner_user_id=? AND deleted_at=0 ORDER BY order_index ASC, updated_at DESC`, [req.user.id]);
+  res.json({ ok:true, panels: rows.map(r=>({ ...r, title_i18n: JSON.parse(r.title_i18n_json), schema: JSON.parse(r.schema_json) })) });
+});
+app.post("/api/admin/panels", requireAdmin, async (req,res)=>{
+  const b = req.body||{};
+  const key = String(b.key||"custom").slice(0,64);
+  const type = String(b.type||"page").slice(0,16);
+  const title_i18n = b.title_i18n || { en: key };
+  const schema = b.schema || {};
+  const enabled = b.enabled===0 ? 0 : 1;
+  const order_index = Number(b.order_index||0);
+  const id = uuid();
+  const now = nowMs();
+  await run(`INSERT INTO panels(id,owner_user_id,key,type,title_i18n_json,schema_json,enabled,order_index,created_at,updated_at,deleted_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+            [id, req.user.id, key, type, json(title_i18n), json(schema), enabled, order_index, now, now, 0]);
+  res.json({ ok:true, id });
+});
+app.put("/api/admin/panels/:id", requireAdmin, async (req,res)=>{
+  const id = String(req.params.id||"");
+  const b = req.body||{};
+  const row = await get(`SELECT * FROM panels WHERE id=? AND owner_user_id=? AND deleted_at=0`, [id, req.user.id]).catch(()=>null);
+  if(!row) return res.status(404).json({ok:false,error:"not_found"});
+  const key = String(b.key ?? row.key).slice(0,64);
+  const type = String(b.type ?? row.type).slice(0,16);
+  const title_i18n = b.title_i18n || JSON.parse(row.title_i18n_json);
+  const schema = b.schema || JSON.parse(row.schema_json);
+  const enabled = (b.enabled===0) ? 0 : (b.enabled===1 ? 1 : Number(row.enabled));
+  const order_index = (b.order_index!==undefined) ? Number(b.order_index) : Number(row.order_index);
+  const now = nowMs();
+  await run(`UPDATE panels SET key=?, type=?, title_i18n_json=?, schema_json=?, enabled=?, order_index=?, updated_at=? WHERE id=?`,
+    [key, type, json(title_i18n), json(schema), enabled, order_index, now, id]);
+  res.json({ ok:true });
+});
+app.delete("/api/admin/panels/:id", requireAdmin, async (req,res)=>{
+  const id = String(req.params.id||"");
+  const now = nowMs();
+  await run(`UPDATE panels SET deleted_at=?, updated_at=? WHERE id=? AND owner_user_id=?`, [now, now, id, req.user.id]);
+  res.json({ ok:true, deleted:true });
+});
+
+// ---------- Admin: Announcements ----------
+app.get("/api/announcements/active", async (req,res)=>{
+  const now = nowMs();
+  const rows = await all(`SELECT * FROM announcements WHERE enabled=1 AND starts_at<=? AND ends_at>=? ORDER BY updated_at DESC`, [now, now]);
+  res.json({ ok:true, announcements: rows.map(r=>({ id:r.id, content_i18n: JSON.parse(r.content_i18n_json), ends_at:r.ends_at })) });
+});
+app.post("/api/admin/announcements", requireAdmin, async (req,res)=>{
+  const b = req.body||{};
+  const content_i18n = b.content_i18n || { en: String(b.content||"") };
+  const starts_at = Number(b.starts_at || nowMs());
+  const ends_at = Number(b.ends_at || (nowMs() + 3*24*3600*1000)); // default 3 days
+  const enabled = b.enabled===0 ? 0 : 1;
+  const id = uuid();
+  const now = nowMs();
+  await run(`INSERT INTO announcements(id,owner_user_id,content_i18n_json,starts_at,ends_at,enabled,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?)`,
+            [id, req.user.id, json(content_i18n), starts_at, ends_at, enabled, now, now]);
+  res.json({ ok:true, id });
+});
+
+// ---------- Stripe checkout ----------
+app.post("/api/stripe/create-checkout-session", requireAuth, async (req,res)=>{
+  try{
+    if(!STRIPE_SECRET_KEY || !STRIPE_PRICE_CREATOR) return res.status(400).json({ok:false,error:"stripe_not_configured"});
+    const Stripe = require("stripe");
+    const stripe = Stripe(STRIPE_SECRET_KEY);
+
+    const success = appUrl("/app?checkout=success");
+    const cancel = appUrl("/app?checkout=cancel");
+
+    const sess = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      line_items: [{ price: STRIPE_PRICE_CREATOR, quantity: 1 }],
+      success_url: success,
+      cancel_url: cancel,
+      client_reference_id: req.user.id,
+      customer_email: req.user.email || undefined
+    });
+    res.json({ ok:true, url: sess.url });
+  }catch(e){
+    res.status(500).json({ok:false,error:String(e)});
+  }
+});
+
+// ---------- Listen ----------
+app.listen(PORT, "127.0.0.1", async ()=>{
+  await migrate();
+  console.log(`[cssstudio] listening on http://127.0.0.1:${PORT}`);
+});
+
+// favicon (avoid 404)
+app.get("/favicon.ico", (req,res)=>{
+  const p = require("path").join(PUBLIC_DIR, "favicon.ico");
+  if (require("fs").existsSync(p)) return res.sendFile(p);
+  return res.status(204).end();
+});

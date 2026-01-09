@@ -1,0 +1,419 @@
+/* =========================
+   CSS Studio — Stable UI
+   public/styles.css
+   ========================= */
+
+/* ---- Theme Variables (param-friendly) ---- */
+:root{
+  --bg: #050606;
+  --fg: rgba(255,255,255,.92);
+  --muted: rgba(255,255,255,.62);
+
+  --accent: #00ff3a;          /* pure green */
+  --accent2: #00c92e;
+  --glow-outer: 0 0 140px rgba(0,255,58,.38), 0 0 280px rgba(0,255,58,.20);
+  --glow-inner: 0 0 40px rgba(0,255,58,.22);
+
+  --ring-size: 360px;         /* will be overwritten by JS from /api/me if present */
+  --ring-border: 2px;
+
+  --breath-seconds: 2.8;      /* overwritten by /api/me */
+  --menu-height: 64px;
+  --menu-edge: 16px;
+
+  --pill-bg: rgba(255,255,255,.04);
+  --pill-bd: rgba(255,255,255,.10);
+  --pill-bd2: rgba(0,255,58,.18);
+  --pill-shadow: 0 12px 40px rgba(0,0,0,.55);
+}
+
+/* ---- Reset ---- */
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+  background: radial-gradient(1200px 900px at 50% 45%, rgba(0,255,58,.08), rgba(0,0,0,0) 55%),
+              radial-gradient(900px 700px at 50% 70%, rgba(0,255,58,.06), rgba(0,0,0,0) 60%),
+              var(--bg);
+  color: var(--fg);
+  overflow:hidden;
+}
+
+/* subtle vignette */
+body::before{
+  content:"";
+  position:fixed; inset:0;
+  background: radial-gradient(1200px 900px at 50% 40%, rgba(0,0,0,0), rgba(0,0,0,.62) 70%, rgba(0,0,0,.78) 100%);
+  pointer-events:none;
+}
+
+/* ---- Top Menu (auto hide/show) ---- */
+.topbar{
+  position:fixed;
+  left:0; right:0; top:0;
+  height: var(--menu-height);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding: 10px var(--menu-edge);
+  z-index: 30;
+  opacity:0;
+  transform: translateY(-10px);
+  pointer-events:none;
+  transition: opacity .22s ease, transform .22s ease;
+}
+
+.topbar-left {
+  justify-self: start;
+}
+
+.topbar-center {
+  justify-self: center;
+}
+
+.topbar-right {
+  justify-self: end;
+}
+
+body.menu-visible .topbar{
+  opacity:1;
+  transform: translateY(0);
+  pointer-events:auto;
+}
+
+.topbar::after{
+  content:"";
+  position:absolute;
+  left:0; right:0; top:0; height:100%;
+  background: linear-gradient(to bottom, rgba(255,255,255,.06), rgba(255,255,255,.02));
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  z-index:-1;
+}
+
+/* bigger hover/click activation strip */
+.topbar-hit{
+  position:fixed;
+  left:0; right:0; top:0;
+  height: 120px;              /* “鼠标滑过顶部”触发更稳 */
+  z-index: 20;
+}
+
+/* ---- Pills & Buttons ---- */
+.pill{
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-bd);
+  box-shadow: var(--pill-shadow);
+  color: var(--fg);
+  user-select:none;
+}
+.pill:hover{
+  border-color: rgba(255,255,255,.16);
+}
+.pill .label{
+  font-size: 14px;
+  letter-spacing:.2px;
+}
+.pill .chev{
+  width:14px; height:14px;
+  opacity:.75;
+  transform: translateY(1px);
+}
+.pill .ico{
+  width:18px; height:18px;
+  opacity:.95;
+}
+
+/* right login pill slightly green hint */
+.pill.login{
+  border-color: var(--pill-bd2);
+}
+.pill .badge{
+  display:inline-flex; align-items:center; justify-content:center;
+  width: 20px; height: 20px;
+  border-radius: 999px;
+  background: rgba(0,255,58,.12);
+  border: 1px solid rgba(0,255,58,.18);
+  box-shadow: 0 0 18px rgba(0,255,58,.12);
+}
+
+/* ---- Dropdown ---- */
+.dd{
+  position:relative;
+}
+.dd-panel{
+  position:absolute;
+  top: calc(100% + 10px);
+  min-width: 280px;
+  border-radius: 16px;
+  background: rgba(12,14,14,.72);
+  border: 1px solid rgba(255,255,255,.10);
+  box-shadow: 0 24px 80px rgba(0,0,0,.65);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  padding: 10px;
+  opacity:0;
+  transform: translateY(-6px);
+  pointer-events:none;
+  transition: opacity .18s ease, transform .18s ease;
+}
+
+.dd.open .dd-panel{
+  opacity:1;
+  transform: translateY(0);
+  pointer-events:auto;
+}
+
+.dd.right .dd-panel{ right:0; }
+.dd.left  .dd-panel{ left:0; }
+
+.dd-item{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding: 12px 12px;
+  border-radius: 12px;
+  color: var(--fg);
+  text-decoration:none;  /* no underline */
+  cursor:pointer;
+}
+.dd-item:hover{
+  background: rgba(255,255,255,.06);
+}
+.dd-item .flag{
+  font-size: 18px;
+  width: 22px;
+  text-align:center;
+}
+.dd-item .dd-text{
+  display:flex;
+  flex-direction:column;
+  line-height:1.1;
+}
+.dd-item .dd-title{ font-size:14px; }
+.dd-item .dd-sub{ font-size:12px; color: var(--muted); margin-top:3px; }
+.dd-item .dd-code{
+  margin-left:auto;
+  font-size: 12px;
+  color: rgba(255,255,255,.55);
+  letter-spacing:.8px;
+}
+
+.dd-sep{
+  height:1px;
+  background: rgba(255,255,255,.08);
+  margin: 8px 6px;
+}
+
+/* ---- Center Stage ---- */
+.stage{
+  position:relative;
+  height:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding: calc(var(--menu-height) + 40px) 16px 56px;
+}
+
+.brand{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap: 18px;
+  transform: translateY(18px);
+}
+
+/* ---- Breathing Ring ---- */
+.ring{
+  width: var(--ring-size);
+  height: var(--ring-size);
+  border-radius: 999px;
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  isolation:isolate;
+}
+
+/* Outer green aura */
+.ring::before{
+  content:"";
+  position:absolute; inset:-38%;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 50% 50%,
+      rgba(0,255,58,.00) 0%,
+      rgba(0,255,58,.12) 35%,
+      rgba(0,255,58,.18) 52%,
+      rgba(0,255,58,.00) 70%);
+  filter: blur(22px);
+  opacity: .95;
+  animation: auraPulse var(--breath-seconds) ease-in-out infinite;
+  z-index:-2;
+}
+
+/* Ring body + irregular inner green/black gradient */
+.ring::after{
+  content:"";
+  position:absolute; inset:0;
+  border-radius: 999px;
+  background:
+    /* irregular blobs */
+    radial-gradient(140px 220px at 55% 35%, rgba(0,255,58,.55), rgba(0,255,58,0) 65%),
+    radial-gradient(240px 180px at 35% 70%, rgba(0,170,40,.34), rgba(0,170,40,0) 68%),
+    radial-gradient(260px 260px at 70% 65%, rgba(0,120,28,.26), rgba(0,120,28,0) 70%),
+    radial-gradient(220px 220px at 40% 40%, rgba(0,60,14,.35), rgba(0,60,14,0) 62%),
+    /* base smooth */
+    radial-gradient(circle at 50% 50%, rgba(0,255,58,.18), rgba(0,0,0,.92) 62%, rgba(0,0,0,.98) 100%);
+  border: var(--ring-border) solid rgba(0,255,58,.32);
+  box-shadow: var(--glow-inner), var(--glow-outer);
+  animation: ringBreath var(--breath-seconds) ease-in-out infinite;
+  z-index:-1;
+}
+
+/* extra faint halo */
+.ring-halo{
+  position:absolute; inset:-14%;
+  border-radius:999px;
+  background: radial-gradient(circle at 50% 50%,
+    rgba(0,255,58,.20) 0%,
+    rgba(0,255,58,.10) 40%,
+    rgba(0,255,58,0) 70%);
+  filter: blur(18px);
+  opacity:.55;
+  animation: auraPulse calc(var(--breath-seconds) * 1.1) ease-in-out infinite;
+  z-index:-3;
+}
+
+@keyframes ringBreath{
+  0%   { transform: scale(1);   filter: saturate(1) brightness(1); }
+  50%  { transform: scale(1.03); filter: saturate(1.1) brightness(1.12); }
+  100% { transform: scale(1);   filter: saturate(1) brightness(1); }
+}
+@keyframes auraPulse{
+  0%   { transform: scale(1);   opacity:.85; }
+  50%  { transform: scale(1.06); opacity:1; }
+  100% { transform: scale(1);   opacity:.85; }
+}
+
+/* ---- Logo Text ---- */
+.logo{
+  text-align:center;
+  transform: translateY(4px);
+}
+.logo .main{
+  font-weight: 800;
+  letter-spacing: 8px;
+  font-size: clamp(64px, 8vw, 92px);
+  line-height: .9;
+  text-shadow: 0 10px 40px rgba(0,0,0,.55);
+}
+.logo .sub{
+  margin-top: 10px;
+  font-size: clamp(16px, 2.2vw, 22px);
+  letter-spacing: 10px;
+  color: rgba(255,255,255,.74);
+}
+.tagline{
+  font-size: 14px;
+  letter-spacing:.4px;
+  color: rgba(200,255,220,.74);
+  text-align:center;
+  max-width: 520px;
+  line-height: 1.45;
+  transform: translateY(-6px);
+}
+.logo-circle {
+  width: 260px;      /* 原来大概 280 */
+  height: 260px;
+}
+.logo-circle::before {
+  filter: blur(22px);     /* 原来可能 28+ */
+  opacity: 0.85;
+}
+
+/* ---- Logged-in brand title (center text above ring) ---- */
+.site-title {
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: rgba(200,255,200,0.75);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+body.logged-in .site-title{ opacity:1; }
+
+/* ---- Responsive ---- */
+@media (max-width: 520px){
+  :root{
+    --ring-size: 320px;
+    --menu-edge: 12px;
+    --menu-height: 60px;
+  }
+  .dd-panel{ min-width: 260px; }
+  .pill{ padding: 10px 12px; border-radius: 14px; }
+  .pill .label{ font-size: 13px; }
+  .logo .main{ letter-spacing: 6px; }
+  .logo .sub{ letter-spacing: 8px; }
+  .tagline{ padding: 0 10px; }
+}
+
+/* ---- Reduce motion ---- */
+@media (prefers-reduced-motion: reduce){
+  .ring::before, .ring::after, .ring-halo{ animation: none !important; }
+  .topbar{ transition:none; }
+  .dd-panel{ transition:none; }
+}
+@media (max-width: 768px) {
+  .logo-circle {
+    width: 210px;
+    height: 210px;
+  }
+
+  .logo-circle .logo-text {
+    font-size: 44px;   /* CSS */
+  }
+
+  .logo-circle .logo-sub {
+    font-size: 13px;   /* STUDIO */
+    letter-spacing: 0.35em;
+  }
+}
+
+/* =========================
+   PATCH: aura smaller + mobile logo slightly smaller
+   ========================= */
+
+/* Make outer aura a bit tighter (desktop + all) */
+.ring::before{
+  inset: -32%;            /* was -38% */
+  filter: blur(18px);     /* was 22px */
+  opacity: .90;           /* was .95 */
+}
+.ring-halo{
+  inset: -12%;            /* was -14% */
+  filter: blur(16px);     /* was 18px */
+  opacity: .50;           /* was .55 */
+}
+
+/* Mobile: overall ring + logo slightly smaller */
+@media (max-width: 520px){
+  :root{
+    --ring-size: 300px;   /* was 320px */
+  }
+  .logo .main{
+    font-size: clamp(56px, 10vw, 74px);  /* smaller than before */
+    letter-spacing: 5px;
+  }
+  .logo .sub{
+    font-size: clamp(14px, 3.2vw, 18px);
+    letter-spacing: 7px;
+  }
+}

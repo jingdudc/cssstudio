@@ -1,0 +1,1100 @@
+/* =========================
+   CSS Studio SettingsStore (minimal, stable)
+   - in-memory Map (process lifetime)
+   - keyed by user.id OR "anon"
+   ========================= */
+globalThis.CSS_SETTINGSSTORE = globalThis.CSS_SETTINGSSTORE || new Map();
+
+function css_settings_getUserKey(user){
+  if (user && (user.id || user.sub)) return String(user.id || user.sub);
+  if (user && user.email) return "email:" + String(user.email);
+  return "anon";
+}
+
+function css_settings_default(){
+  return {
+    uiLanguage: "en",
+    site: {
+      brandName: "CSS Studio",
+      tagline: "Say “CSS”, witness the miracle.",
+      wakeWord: "CSS",
+      logoMainText: "CSS",
+      logoSubText: "STUDIO",
+      accentColor: "#00ff3a"
+    },
+    visuals: {
+      discSize: 360,
+      aura: 18,
+      breathSeconds: 2.8,
+      swirl: 0.18,
+      drift: 0.12,
+      bgPreset: "green_mystic"
+    },
+    customDomain: { enabled:false, domain:"", dnsTxtToken:"", verifiedAt:0 }
+  };
+}
+
+function css_settings_get(user){
+  const k = css_settings_getUserKey(user);
+  const cur = globalThis.CSS_SETTINGSSTORE.get(k);
+  return cur ? cur : css_settings_default();
+}
+
+function css_settings_set(user, partial){
+  const k = css_settings_getUserKey(user);
+  const base = css_settings_get(user);
+  // shallow merge top-level + nested buckets we use
+  const next = {
+    ...base,
+    ...(partial || {}),
+    site: { ...(base.site||{}), ...((partial||{}).site||{}) },
+    visuals: { ...(base.visuals||{}), ...((partial||{}).visuals||{}) },
+    customDomain: { ...(base.customDomain||{}), ...((partial||{}).customDomain||{}) }
+  };
+  globalThis.CSS_SETTINGSSTORE.set(k, next);
+  return next;
+}
+
+
+import express from 'express';
+import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+sudo sed -i '/const app = express()/r /tmp/cssstudio-session.js' /var/www/cssstudio/web/server.js
+app.set('trust proxy', true); // behind nginx
+
+// ------------------------
+// Env helpers
+// ------------------------
+function env(k, d = '') {
+  const v = process.env[k];
+  return (v === undefined || v === null || v === '') ? d : String(v);
+}
+function mustEnv(k) {
+  const v = env(k);
+  if (!v) throw new Error(`Missing env: ${k}`);
+  return v;
+}
+
+// Required for signed session cookie
+const SESSION_SECRET = env('CSS_SESSION_SECRET') || env('SESSION_SECRET');
+if (!SESSION_SECRET) {
+  console.error('[cssstudio] FATAL: missing CSS_SESSION_SECRET (or SESSION_SECRET).');
+  process.exit(1);
+}
+
+const NODE_ENV = env('NODE_ENV', 'production');
+const PORT = Number(env('PORT', '3000')) || 3000;
+
+// ------------------------
+// Public dir (prefer /var/www/cssstudio/public, fallback /var/www/cssstudio/web/public)
+// ------------------------
+const PUBLIC_DIR_CANDIDATES = [
+  '/var/www/cssstudio/public',
+  path.join(__dirname, 'public'),
+];
+const PUBLIC_DIR = PUBLIC_DIR_CANDIDATES.find(p => {
+  try { return fs.existsSync(p) && fs.statSync(p).isDirectory(); } catch { return false; }
+}) || path.join(__dirname, 'public');
+
+// ------------------------
+// Default settings payload (keep compatible with your /api/me output)
+// ------------------------
+const DEFAULT_SETTINGS = {
+  uiLanguage: 'en',
+  site: {
+    brandName: 'CSS Studio',
+    tagline: 'Say “CSS”, witness the miracle.',
+    wakeWord: 'CSS',
+    logoMainText: 'CSS',
+    logoSubText: 'STUDIO',
+    accentColor: '#00ff3a'
+  },
+  visuals: {
+    discSize: 280,
+    aura: 18,
+    breathSeconds: 2.6,
+    swirl: 0.18,
+    drift: 0.12,
+    bgPreset: 'green_mystic'
+  },
+    media: {
+    autoplay: false,
+    autoplayOn: {
+      home: false,
+      works: false
+    },
+    // 先走 URL：比如 https://.../my.mp3 或 YouTube/SoundCloud 分享链接
+    playlistUrl: "",
+    volume: 0.6
+  },
+  customDomain: { enabled: false, domain: '', dnsTxtToken: '', verifiedAt: 0 }
+};
+
+// ------------------------
+// Cookie utilities
+// ------------------------
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const out = {};
+  header.split(';').forEach(part => {
+    const i = part.indexOf('=');
+    if (i < 0) return;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (!k) return;
+    out[k] = decodeURIComponent(v);
+  });
+  return out;
+}
+
+function isHttps(req) {
+  // trust proxy is enabled; req.secure works with X-Forwarded-Proto
+  return Boolean(req.secure) || String(req.headers['x-forwarded-proto'] || '').includes('https');
+}
+
+function setCookie(res, name, value, opts = {}) {
+  const parts = [`${name}=${encodeURIComponent(value)}`];
+  parts.push(`Path=${opts.path || '/'}`);
+  if (opts.maxAge != null) parts.push(`Max-Age=${Math.floor(opts.maxAge)}`);
+  if (opts.httpOnly !== false) parts.push('HttpOnly');
+  const sameSite = opts.sameSite || 'Lax';
+  parts.push(`SameSite=${sameSite}`);
+  if (opts.secure) parts.push('Secure');
+  // keep it simple; no Domain unless explicitly needed
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function clearCookie(res, name, req, opts = {}) {
+  setCookie(res, name, '', {
+    path: opts.path || '/',
+    maxAge: 0,
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttps(req),
+  });
+}
+
+// ------------------------
+// Signed session cookie (no DB)
+// ------------------------
+const SESSION_COOKIE = env('CSS_SESSION_COOKIE', 'css_session');
+
+function b64url(buf) {
+  return Buffer.from(buf).toString('base64')
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+function b64urlJson(obj) {
+  return b64url(Buffer.from(JSON.stringify(obj), 'utf8'));
+}
+function hmac(data) {
+  return b64url(crypto.createHmac('sha256', SESSION_SECRET).update(data).digest());
+}
+
+function writeSession(res, req, sessionObj) {
+  const payload = b64urlJson(sessionObj);
+  const sig = hmac(payload);
+  const token = `${payload}.${sig}`;
+  setCookie(res, SESSION_COOKIE, token, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttps(req),
+    maxAge: 60 * 60 * 24 * 30 // 30 days
+  });
+  res.set('X-CSS-SESSION', `cookie-${SESSION_COOKIE}`);
+}
+
+function readSession(req) {
+  const c = parseCookies(req);
+  const token = c[SESSION_COOKIE];
+  if (!token) return null;
+  const dot = token.lastIndexOf('.');
+  if (dot < 0) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (hmac(payload) !== sig) return null;
+  try {
+    const json = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+// ------------------------
+// Small helpers
+// ------------------------
+function baseUrl(req) {
+  const proto = isHttps(req) ? 'https' : 'http';
+  const host = req.headers.host;
+  return `${proto}://${host}`;
+}
+
+function randomState() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+function setStateCookie(res, cookieName, state, req) {
+  // IMPORTANT: Path must be "/" so callback sends it too
+  setCookie(res, cookieName, state, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttps(req),
+    maxAge: 60 * 10 // 10 minutes
+  });
+}
+
+async function fetchJson(url, options = {}) {
+  const r = await fetch(url, options);
+  const text = await r.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch {}
+  return { ok: r.ok, status: r.status, text, json };
+}
+
+// ------------------------
+// Routes
+// ------------------------
+app.get('/api/me', (req, res) => {
+  const user = getUserFromReq(req);
+
+  const settings = {
+    uiLanguage: "en",
+    site: {
+      brandName: "CSS Studio",
+      tagline: "Say “CSS”, witness the miracle.",
+      wakeWord: "CSS",
+      logoMainText: "CSS",
+      logoSubText: "STUDIO",
+      accentColor: "#00ff3a"
+    },
+    visuals: {
+      discSize: 360,
+      aura: 18,
+      breathSeconds: 2.8,
+      swirl: 0.18,
+      drift: 0.12,
+      bgPreset: "green_mystic"
+    },
+    customDomain: { enabled:false, domain:"", dnsTxtToken:"", verifiedAt:0 }
+  };
+
+  if (user && user.name) {
+    return res.json({
+      ok: true,
+      loggedIn: true,
+      user,
+      settings
+    });
+  }
+
+  return res.json({
+    ok: true,
+    loggedIn: false,
+    user: null,
+    settings
+  });
+});
+// ============================================================================
+// Works (MVP) — stored inside css_session cookie
+// Routes:
+//   GET    /api/works
+//   POST   /api/works
+//   GET    /api/works/:id
+//   PATCH  /api/works/:id
+//   DELETE /api/works/:id
+// ============================================================================
+
+function safeStr(x, maxLen) {
+  const s = String(x == null ? '' : x).trim();
+  if (s.length > maxLen) return s.slice(0, maxLen);
+  return s;
+}
+
+function nowId() {
+  return Date.now().toString(36) + '-' + crypto.randomBytes(6).toString('hex');
+}
+
+function getWorksFromSession(s) {
+  const arr = (s && Array.isArray(s.works)) ? s.works : [];
+  // ensure objects only
+  return arr.filter(w => w && typeof w === 'object');
+}
+
+function writeWorksToSession(res, req, s, works) {
+  const newSession = Object.assign({}, s, {
+    works: works,
+    updatedAt: Date.now()
+  });
+  writeSession(res, req, newSession);
+}
+
+function normalizeWorkInput(body) {
+  const title = safeStr(body.title, 120) || 'Untitled';
+  const desc = safeStr(body.desc, 800);
+  const mediaUrl = safeStr(body.mediaUrl, 1200);
+  const coverUrl = safeStr(body.coverUrl, 1200);
+  const tags = Array.isArray(body.tags) ? body.tags.map(t => safeStr(t, 40)).filter(Boolean).slice(0, 12) : [];
+  const visibility = (body.visibility === 'public' || body.visibility === 'private') ? body.visibility : 'private';
+
+  // optional fields for future
+  const prompt = safeStr(body.prompt, 5000);
+  const style = safeStr(body.style, 1000);
+  const lyrics = safeStr(body.lyrics, 8000);
+
+  return { title, desc, mediaUrl, coverUrl, tags, visibility, prompt, style, lyrics };
+}
+
+// list
+app.get('/api/works', (req, res) => {
+  const s = readSession(req);
+  const u = sessionUser(s);
+  if (!u) return res.json({ ok: true, loggedIn: false, works: [] });
+
+  const works = getWorksFromSession(s)
+    .sort((a, b) => (Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0)))
+    .map(w => ({
+      id: w.id,
+      title: w.title || 'Untitled',
+      desc: w.desc || '',
+      mediaUrl: w.mediaUrl || '',
+      coverUrl: w.coverUrl || '',
+      tags: w.tags || [],
+      visibility: w.visibility || 'private',
+      createdAt: w.createdAt || 0,
+      updatedAt: w.updatedAt || 0
+    }));
+
+  res.json({ ok: true, loggedIn: true, works });
+});
+
+// create
+app.post('/api/works', (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const s = auth.s || {};
+  const works = getWorksFromSession(s);
+
+  const input = normalizeWorkInput(req.body || {});
+  const id = nowId();
+  const ts = Date.now();
+
+  const work = Object.assign({}, input, {
+    id,
+    createdAt: ts,
+    updatedAt: ts
+  });
+
+  works.unshift(work);
+
+  // Guard: cookie size is limited. Keep max 40 works.
+  const MAX_WORKS = 40;
+  const trimmed = works.slice(0, MAX_WORKS);
+
+  writeWorksToSession(res, req, s, trimmed);
+  res.json({ ok: true, work });
+});
+
+// read one
+app.get('/api/works/:id', (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const id = String(req.params.id || '');
+  const works = getWorksFromSession(auth.s);
+  const w = works.find(x => String(x.id) === id);
+  if (!w) return res.status(404).json({ ok: false, error: 'not_found' });
+
+  res.json({ ok: true, work: w });
+});
+
+// patch
+app.patch('/api/works/:id', (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const id = String(req.params.id || '');
+  const works = getWorksFromSession(auth.s);
+
+  const idx = works.findIndex(x => String(x.id) === id);
+  if (idx < 0) return res.status(404).json({ ok: false, error: 'not_found' });
+
+  const current = works[idx];
+  const patch = normalizeWorkInput(Object.assign({}, current, req.body || {}));
+
+  const updated = Object.assign({}, current, patch, { updatedAt: Date.now() });
+  works[idx] = updated;
+
+  writeWorksToSession(res, req, auth.s, works);
+  res.json({ ok: true, work: updated });
+});
+
+// delete
+app.delete('/api/works/:id', (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const id = String(req.params.id || '');
+  const works = getWorksFromSession(auth.s);
+  const next = works.filter(x => String(x.id) !== id);
+
+  if (next.length === works.length) return res.status(404).json({ ok: false, error: 'not_found' });
+
+  writeWorksToSession(res, req, auth.s, next);
+  res.json({ ok: true });
+});
+
+app.get('/api/logout', (req, res) => {
+  destroySession(req);
+  res.cookie('css_session', '', {
+    path: '/',
+    maxAge: 0,
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: true
+  });
+  res.json({ ok: true });
+});
+
+// ============================================================================
+// Library (file-based, per-user) — NO DB
+// Endpoints:
+//   GET  /api/library
+//   GET  /api/library/liked
+//   POST /api/library/liked          { add?:track, removeId?:string }
+//   GET  /api/library/playlists
+//   POST /api/library/playlists      { name }
+//   GET  /api/library/playlists/:id
+//   POST /api/library/playlists/:id  { patch }  (rename, tracks add/remove/reorder)
+//   GET  /api/library/works          (placeholder)
+// ============================================================================
+const LIB_DIR = path.join(__dirname, '..', 'data', 'library');
+
+function safeId(s) {
+  return String(s || '').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
+}
+function userKey(u) {
+  return safeId(`${u.provider || 'unknown'}__${u.id || 'unknown'}`);
+}
+function libPathFor(u) {
+  return path.join(LIB_DIR, userKey(u) + '.json');
+}
+
+function ensureDirSync(p) {
+  try { fs.mkdirSync(p, { recursive: true }); } catch {}
+}
+
+function defaultLibrary() {
+  return {
+    v: 1,
+    updatedAt: Date.now(),
+    liked: [],         // [{id,title,url,duration,coverUrl,createdAt}]
+    playlists: [],     // [{id,name,trackIds:[],createdAt,updatedAt}]
+    tracks: {}         // id -> {id,title,url,duration,coverUrl,createdAt}
+  };
+}
+
+async function readLibrary(u) {
+  ensureDirSync(LIB_DIR);
+  const p = libPathFor(u);
+  try {
+    const txt = await fs.promises.readFile(p, 'utf8');
+    const j = JSON.parse(txt);
+    if (!j || typeof j !== 'object') return defaultLibrary();
+    // basic normalize
+    j.liked = Array.isArray(j.liked) ? j.liked : [];
+    j.playlists = Array.isArray(j.playlists) ? j.playlists : [];
+    j.tracks = (j.tracks && typeof j.tracks === 'object') ? j.tracks : {};
+    return j;
+  } catch {
+    return defaultLibrary();
+  }
+}
+
+async function writeLibrary(u, lib) {
+  ensureDirSync(LIB_DIR);
+  const p = libPathFor(u);
+  lib.updatedAt = Date.now();
+  const tmp = p + '.tmp';
+  await fs.promises.writeFile(tmp, JSON.stringify(lib, null, 2), 'utf8');
+  await fs.promises.rename(tmp, p); // atomic on same FS
+}
+
+function trackNormalize(t) {
+  const id = String(t.id || crypto.randomBytes(8).toString('hex'));
+  return {
+    id,
+    title: String(t.title || 'Untitled'),
+    url: String(t.url || ''),
+    duration: Number(t.duration || 0),
+    coverUrl: String(t.coverUrl || ''),
+    createdAt: Number(t.createdAt || Date.now())
+  };
+}
+
+// --- routes ---
+app.get('/api/library', (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+  res.json({ ok: true, hint: 'use /api/library/liked or /api/library/playlists' });
+});
+
+app.get('/api/library/liked', async (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+  const lib = await readLibrary(auth.u);
+  // liked is array of full track objects
+  res.json({ ok: true, liked: lib.liked, updatedAt: lib.updatedAt });
+});
+
+app.post('/api/library/liked', async (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const body = req.body || {};
+  const lib = await readLibrary(auth.u);
+
+  if (body.add) {
+    const tr = trackNormalize(body.add);
+    if (!tr.url) return res.status(400).json({ ok: false, error: 'missing_url' });
+
+    // store in tracks map
+    lib.tracks[tr.id] = tr;
+
+    // add to liked (avoid duplicates)
+    const exists = lib.liked.find(x => x && x.id === tr.id);
+    if (!exists) lib.liked.unshift(tr);
+  }
+
+  if (body.removeId) {
+    const rid = String(body.removeId);
+    lib.liked = lib.liked.filter(x => x && x.id !== rid);
+    // (optional) keep tracks map; do not delete to allow playlists to reference
+  }
+
+  await writeLibrary(auth.u, lib);
+  res.json({ ok: true, liked: lib.liked, updatedAt: lib.updatedAt });
+});
+
+app.get('/api/library/playlists', async (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+  const lib = await readLibrary(auth.u);
+  const list = lib.playlists.map(p => ({
+    id: p.id, name: p.name, count: (p.trackIds || []).length, updatedAt: p.updatedAt || 0
+  }));
+  res.json({ ok: true, playlists: list, updatedAt: lib.updatedAt });
+});
+
+app.post('/api/library/playlists', async (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const name = String((req.body || {}).name || '').trim();
+  if (!name) return res.status(400).json({ ok: false, error: 'missing_name' });
+
+  const lib = await readLibrary(auth.u);
+  const id = crypto.randomBytes(8).toString('hex');
+  const nowTs = Date.now();
+
+  lib.playlists.push({ id, name, trackIds: [], createdAt: nowTs, updatedAt: nowTs });
+  await writeLibrary(auth.u, lib);
+
+  res.json({ ok: true, id, name });
+});
+
+app.get('/api/library/playlists/:id', async (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const pid = String(req.params.id || '');
+  const lib = await readLibrary(auth.u);
+  const pl = lib.playlists.find(p => p && p.id === pid);
+  if (!pl) return res.status(404).json({ ok: false, error: 'not_found' });
+
+  const tracks = (pl.trackIds || []).map(tid => lib.tracks[tid]).filter(Boolean);
+  res.json({ ok: true, playlist: { id: pl.id, name: pl.name, tracks, updatedAt: pl.updatedAt || 0 } });
+});
+
+// Quick add: POST /api/library/playlists/:id/add   { track }
+app.post('/api/library/playlists/:id/add', async (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const pid = String(req.params.id || '');
+  const trIn = (req.body || {}).track;
+  if (!trIn) return res.status(400).json({ ok: false, error: 'missing_track' });
+
+  const lib = await readLibrary(auth.u);
+  const pl = lib.playlists.find(p => p && p.id === pid);
+  if (!pl) return res.status(404).json({ ok: false, error: 'not_found' });
+
+  const tr = trackNormalize(trIn);
+  if (!tr.url) return res.status(400).json({ ok: false, error: 'missing_url' });
+
+  lib.tracks[tr.id] = tr;
+  pl.trackIds = Array.isArray(pl.trackIds) ? pl.trackIds : [];
+  if (!pl.trackIds.includes(tr.id)) pl.trackIds.push(tr.id);
+  pl.updatedAt = Date.now();
+
+  await writeLibrary(auth.u, lib);
+  res.json({ ok: true });
+});
+
+// patch examples:
+// { patch: { name: "New Name" } }
+// { patch: { addTrack: {id,title,url,...} } }
+// { patch: { removeTrackId: "xxx" } }
+// { patch: { setOrder: ["id1","id2"] } }
+app.post('/api/library/playlists/:id', async (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const pid = String(req.params.id || '');
+  const patch = (req.body || {}).patch || {};
+  const lib = await readLibrary(auth.u);
+  const pl = lib.playlists.find(p => p && p.id === pid);
+  if (!pl) return res.status(404).json({ ok: false, error: 'not_found' });
+
+  if (patch.name) pl.name = String(patch.name).trim().slice(0, 80);
+
+  if (patch.addTrack) {
+    const tr = trackNormalize(patch.addTrack);
+    if (!tr.url) return res.status(400).json({ ok: false, error: 'missing_url' });
+    lib.tracks[tr.id] = tr;
+    pl.trackIds = Array.isArray(pl.trackIds) ? pl.trackIds : [];
+    if (!pl.trackIds.includes(tr.id)) pl.trackIds.push(tr.id);
+  }
+
+  if (patch.removeTrackId) {
+    const rid = String(patch.removeTrackId);
+    pl.trackIds = (pl.trackIds || []).filter(id => id !== rid);
+  }
+
+  if (Array.isArray(patch.setOrder)) {
+    const ids = patch.setOrder.map(String);
+    // keep only ids that exist in playlist
+    const set = new Set(pl.trackIds || []);
+    pl.trackIds = ids.filter(x => set.has(x));
+  }
+
+  pl.updatedAt = Date.now();
+  await writeLibrary(auth.u, lib);
+
+  const tracks = (pl.trackIds || []).map(tid => lib.tracks[tid]).filter(Boolean);
+  res.json({ ok: true, playlist: { id: pl.id, name: pl.name, tracks, updatedAt: pl.updatedAt } });
+});
+
+app.get('/api/library/works', (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+  // placeholder: later connect to real "works" generation/output
+  res.json({ ok: true, works: [] });
+});
+
+// ------------------------
+// OAuth: Google
+// ------------------------
+app.get('/api/auth/google', (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_GOOGLE_CLIENT_ID');
+    const redirectUri = baseUrl(req) + '/oauth/google/callback';
+    const state = randomState();
+    setStateCookie(res, 'css_g_state', state, req);
+
+    const scope = encodeURIComponent('openid email profile');
+    const url =
+      'https://accounts.google.com/o/oauth2/v2/auth' +
+      '?client_id=' + encodeURIComponent(clientId) +
+      '&redirect_uri=' + encodeURIComponent(redirectUri) +
+      '&response_type=code' +
+      '&scope=' + scope +
+      '&state=' + encodeURIComponent(state) +
+      '&access_type=online' +
+      '&prompt=select_account';
+
+    res.redirect(url);
+  } catch (e) { next(e); }
+});
+
+app.get('/oauth/google/callback', async (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_GOOGLE_CLIENT_ID');
+    const clientSecret = mustEnv('CSS_GOOGLE_CLIENT_SECRET');
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+
+    const cookies = parseCookies(req);
+    if (!cookies.css_g_state || cookies.css_g_state !== state) {
+      return res.status(400).send('Bad state');
+    }
+
+    if (!code) return res.status(400).send('Missing code');
+
+    const redirectUri = baseUrl(req) + '/oauth/google/callback';
+
+    const tokenResp = await fetchJson('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body:
+        'code=' + encodeURIComponent(code) +
+        '&client_id=' + encodeURIComponent(clientId) +
+        '&client_secret=' + encodeURIComponent(clientSecret) +
+        '&redirect_uri=' + encodeURIComponent(redirectUri) +
+        '&grant_type=authorization_code'
+    });
+    if (!tokenResp.ok || !tokenResp.json?.access_token) {
+      return res.status(502).send('Google token error: ' + tokenResp.text);
+    }
+
+    const meResp = await fetchJson('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { authorization: 'Bearer ' + tokenResp.json.access_token }
+    });
+    if (!meResp.ok || !meResp.json?.sub) {
+      return res.status(502).send('Google userinfo error: ' + meResp.text);
+    }
+
+    const user = {
+      provider: 'google',
+      id: String(meResp.json.sub),
+      name: String(meResp.json.name || meResp.json.email || 'Google User'),
+      email: String(meResp.json.email || ''),
+      picture: String(meResp.json.picture || '')
+    };
+
+    const old = readSession(req) || {};
+    const settings = old.settings || DEFAULT_SETTINGS;
+  if (__loaded && __loaded.settings) { try { settings = __loaded.settings; } catch(e){} }
+
+
+    writeSession(res, req, { provider: 'google', user, settings, issuedAt: Date.now() });
+    clearCookie(res, 'css_g_state', req);
+    res.redirect('/');
+  } catch (e) { next(e); }
+});
+
+// ------------------------
+// OAuth: GitHub
+// ------------------------
+app.get('/api/auth/github', (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_GITHUB_CLIENT_ID');
+    const redirectUri = baseUrl(req) + '/oauth/github/callback';
+    const state = randomState();
+    setStateCookie(res, 'css_gh_state', state, req);
+
+    const url =
+      'https://github.com/login/oauth/authorize' +
+      '?client_id=' + encodeURIComponent(clientId) +
+      '&redirect_uri=' + encodeURIComponent(redirectUri) +
+      '&scope=' + encodeURIComponent('read:user user:email') +
+      '&state=' + encodeURIComponent(state);
+
+    res.redirect(url);
+  } catch (e) { next(e); }
+});
+
+app.get('/oauth/github/callback', async (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_GITHUB_CLIENT_ID');
+    const clientSecret = mustEnv('CSS_GITHUB_CLIENT_SECRET');
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+
+    const cookies = parseCookies(req);
+    if (!cookies.css_gh_state || cookies.css_gh_state !== state) {
+      return res.status(400).send('Bad state');
+    }
+    if (!code) return res.status(400).send('Missing code');
+
+    const tokenResp = await fetchJson('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'content-type': 'application/x-www-form-urlencoded'
+      },
+      body:
+        'client_id=' + encodeURIComponent(clientId) +
+        '&client_secret=' + encodeURIComponent(clientSecret) +
+        '&code=' + encodeURIComponent(code)
+    });
+
+    const accessToken = tokenResp.json?.access_token;
+    if (!accessToken) return res.status(502).send('GitHub token error: ' + tokenResp.text);
+
+    const meResp = await fetchJson('https://api.github.com/user', {
+      headers: {
+        'accept': 'application/vnd.github+json',
+        'user-agent': 'cssstudio',
+        'authorization': 'Bearer ' + accessToken
+      }
+    });
+    if (!meResp.ok || !meResp.json?.id) return res.status(502).send('GitHub user error: ' + meResp.text);
+
+    // get primary email (optional)
+    let email = '';
+    const emailsResp = await fetchJson('https://api.github.com/user/emails', {
+      headers: {
+        'accept': 'application/vnd.github+json',
+        'user-agent': 'cssstudio',
+        'authorization': 'Bearer ' + accessToken
+      }
+    });
+    if (emailsResp.ok && Array.isArray(emailsResp.json)) {
+      const primary = emailsResp.json.find(x => x && x.primary) || emailsResp.json[0];
+      if (primary && primary.email) email = String(primary.email);
+    }
+
+    const user = {
+      provider: 'github',
+      id: String(meResp.json.id),
+      name: String(meResp.json.name || meResp.json.login || 'GitHub User'),
+      email,
+      picture: String(meResp.json.avatar_url || '')
+    };
+
+    const old = readSession(req) || {};
+    const settings = old.settings || DEFAULT_SETTINGS;
+
+    writeSession(res, req, { provider: 'github', user, settings, issuedAt: Date.now() });
+    clearCookie(res, 'css_gh_state', req);
+    res.redirect('/');
+  } catch (e) { next(e); }
+});
+
+// ------------------------
+// OAuth: Facebook
+// ------------------------
+app.get('/api/auth/facebook', (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_FACEBOOK_CLIENT_ID');
+    const redirectUri = baseUrl(req) + '/oauth/facebook/callback';
+    const state = randomState();
+    setStateCookie(res, 'css_fb_state', state, req);
+
+    const url =
+      'https://www.facebook.com/v19.0/dialog/oauth' +
+      '?client_id=' + encodeURIComponent(clientId) +
+      '&redirect_uri=' + encodeURIComponent(redirectUri) +
+      '&state=' + encodeURIComponent(state) +
+      '&scope=' + encodeURIComponent('email,public_profile');
+
+    res.redirect(url);
+  } catch (e) { next(e); }
+});
+
+app.get('/oauth/facebook/callback', async (req, res, next) => {
+  try {
+    const clientId = mustEnv('CSS_FACEBOOK_CLIENT_ID');
+    const clientSecret = mustEnv('CSS_FACEBOOK_CLIENT_SECRET');
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+
+    const cookies = parseCookies(req);
+    if (!cookies.css_fb_state || cookies.css_fb_state !== state) {
+      return res.status(400).send('Bad state');
+    }
+    if (!code) return res.status(400).send('Missing code');
+
+    const redirectUri = baseUrl(req) + '/oauth/facebook/callback';
+    const tokenUrl =
+      'https://graph.facebook.com/v19.0/oauth/access_token' +
+      '?client_id=' + encodeURIComponent(clientId) +
+      '&client_secret=' + encodeURIComponent(clientSecret) +
+      '&redirect_uri=' + encodeURIComponent(redirectUri) +
+      '&code=' + encodeURIComponent(code);
+
+    const tokenResp = await fetchJson(tokenUrl);
+    const accessToken = tokenResp.json?.access_token;
+    if (!accessToken) return res.status(502).send('Facebook token error: ' + tokenResp.text);
+
+    const meUrl =
+      'https://graph.facebook.com/me' +
+      '?fields=' + encodeURIComponent('id,name,email,picture') +
+      '&access_token=' + encodeURIComponent(accessToken);
+
+    const meResp = await fetchJson(meUrl);
+    if (!meResp.ok || !meResp.json?.id) return res.status(502).send('Facebook user error: ' + meResp.text);
+
+    let pic = '';
+    if (meResp.json.picture?.data?.url) pic = String(meResp.json.picture.data.url);
+
+    const user = {
+      provider: 'facebook',
+      id: String(meResp.json.id),
+      name: String(meResp.json.name || 'Facebook User'),
+      email: String(meResp.json.email || ''),
+      picture: pic
+    };
+
+    const old = readSession(req) || {};
+    const settings = old.settings || DEFAULT_SETTINGS;
+
+    writeSession(res, req, { provider: 'facebook', user, settings, issuedAt: Date.now() });
+    clearCookie(res, 'css_fb_state', req);
+    res.redirect('/');
+  } catch (e) { next(e); }
+});
+
+// ------------------------
+// Static
+// ------------------------
+app.use(express.static(PUBLIC_DIR, { maxAge: '1h', etag: true }));
+app.get('/', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+
+// Error handler
+app.use((err, req, res, next) => {
+  const code = err.status || 500;
+  res.status(code).send(String(err?.stack || err?.message || err));
+});
+
+// Start
+app.listen(PORT, '127.0.0.1', () => {
+  console.log('[cssstudio] public_dir=' + PUBLIC_DIR);
+  console.log('[cssstudio] listening on http://127.0.0.1:' + PORT);
+});
+// ============================================================================
+// Works (MVP, seed data) — A9
+//   GET  /works                (page)
+//   GET  /api/works            (list)
+//   GET  /api/works/:id        (detail)
+//   POST /api/works/:id/like   (toggle like; requires login)
+// ============================================================================
+
+// Seed works (no DB yet) — replace later with real storage
+const WORKS_SEED = [
+  {
+    id: "w_001",
+    title: "CSS Miracle — Demo Track",
+    kind: "audio", // audio | video
+    // later you can replace with real user asset URL or signed URL
+    src: "",
+    cover: "",
+    durationSec: 142,
+    tags: ["demo", "ambient", "mystic"],
+    createdAt: Date.now() - 7 * 86400 * 1000,
+    visibility: "public",
+    description: "Seed track for UI. Replace with real generated song later."
+  },
+  {
+    id: "w_002",
+    title: "Green Mystic — Loop",
+    kind: "audio",
+    src: "",
+    cover: "",
+    durationSec: 98,
+    tags: ["loop", "focus", "breath"],
+    createdAt: Date.now() - 2 * 86400 * 1000,
+    visibility: "public",
+    description: "A short loop for testing autoplay playlist later."
+  },
+  {
+    id: "w_003",
+    title: "Opera Sparks — Concept Clip",
+    kind: "video",
+    src: "",
+    cover: "",
+    durationSec: 33,
+    tags: ["concept", "video"],
+    createdAt: Date.now() - 1 * 86400 * 1000,
+    visibility: "public",
+    description: "Video placeholder for later."
+  }
+];
+
+function getLikesFromSession(session) {
+  if (!session || typeof session !== "object") return { workIds: [] };
+  if (!session.likes || typeof session.likes !== "object") session.likes = {};
+  if (!Array.isArray(session.likes.workIds)) session.likes.workIds = [];
+  return session.likes;
+}
+
+function withLikedFlag(req, works) {
+  const s = readSession(req);
+  const likes = getLikesFromSession(s);
+  const set = new Set(likes.workIds.map(String));
+  return works.map(w => Object.assign({}, w, { liked: set.has(String(w.id)) }));
+}
+
+// Page route
+app.get("/works", (req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, "works.html"));
+});
+
+// List works
+app.get("/api/works", (req, res) => {
+  // later: filter by user / visibility / pagination
+  const list = withLikedFlag(req, WORKS_SEED).map(w => ({
+    id: w.id,
+    title: w.title,
+    kind: w.kind,
+    cover: w.cover,
+    durationSec: w.durationSec,
+    tags: w.tags,
+    createdAt: w.createdAt,
+    visibility: w.visibility,
+    liked: w.liked
+  }));
+  res.json({ ok: true, works: list });
+});
+
+// Work detail
+app.get("/api/works/:id", (req, res) => {
+  const id = String(req.params.id || "");
+  const w = WORKS_SEED.find(x => String(x.id) === id);
+  if (!w) return res.status(404).json({ ok: false, error: "not_found" });
+  const detail = withLikedFlag(req, [w])[0];
+  res.json({ ok: true, work: detail });
+});
+
+// Toggle like (requires login)
+app.post("/api/works/:id/like", (req, res) => {
+  const auth = requireLogin(req, res);
+  if (!auth) return;
+
+  const id = String(req.params.id || "");
+  const w = WORKS_SEED.find(x => String(x.id) === id);
+  if (!w) return res.status(404).json({ ok: false, error: "not_found" });
+
+  const likes = getLikesFromSession(auth.s);
+  const set = new Set(likes.workIds.map(String));
+  let liked = false;
+
+  if (set.has(id)) {
+    likes.workIds = likes.workIds.filter(x => String(x) !== id);
+    liked = false;
+  } else {
+    likes.workIds.push(id);
+    liked = true;
+  }
+
+  const newSession = Object.assign({}, auth.s, {
+    likes,
+    updatedAt: Date.now()
+  });
+  writeSession(res, req, newSession);
+
+  res.json({ ok: true, id, liked });
+});
+
+/* =========================
+   Settings API (minimal)
+   ========================= */
+app.post(/api/settings, express.json({limit:64kb}), (req, res) => {
+  try{
+    const user = (typeof getUserFromReq === function) ? getUserFromReq(req) : null;
+    const next = css_settings_set(user, req.body || {});
+    res.json({ ok:true, settings: next });
+  }catch(e){
+    res.status(500).json({ ok:false, error: String(e && e.message || e) });
+  }
+});

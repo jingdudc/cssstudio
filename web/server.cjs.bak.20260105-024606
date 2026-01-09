@@ -1,0 +1,310 @@
+'use strict';
+const fs=require('fs'), path=require('path'), crypto=require('crypto');
+const express=require('express');
+
+const PORT=Number(process.env.PORT||3000);
+const BASE_URL=(process.env.CSS_BASE_URL||'https://cssstudio.app').replace(/\/+$/,'');
+const PUBLIC_DIR=process.env.CSS_PUBLIC_DIR||'/var/www/cssstudio/public';
+const DATA_DIR=process.env.CSS_DATA_DIR||'/var/www/cssstudio/web/data';
+
+const COOKIE=process.env.CSS_SESSION_COOKIE||'css_session';
+const SECRET=process.env.CSS_SESSION_SECRET||process.env.SESSION_SECRET||'';
+if(!SECRET||SECRET.length<16){ console.error('[cssstudio] FATAL: missing CSS_SESSION_SECRET'); process.exit(1); }
+
+const COOKIE_SECURE=(process.env.CSS_COOKIE_SECURE||'true').toLowerCase()!=='false';
+const TRUST_PROXY=(process.env.CSS_TRUST_PROXY||'true').toLowerCase()!=='false';
+
+fs.mkdirSync(DATA_DIR,{recursive:true});
+const USERS_FILE=path.join(DATA_DIR,'users.json');
+const SETTINGS_FILE=path.join(DATA_DIR,'settings.json');
+
+const Users=readJson(USERS_FILE,{byId:{},byKey:{}});
+const Settings=readJson(SETTINGS_FILE,{byUser:{}});
+
+// in-memory sessions (stable + simple)
+const Sessions=new Map(); // token -> {userId, expiresAt}
+const TTL_SEC=Number(process.env.CSS_SESSION_TTL_SEC||86400*14);
+
+function now(){return Date.now();}
+function rand(n=18){return crypto.randomBytes(n).toString('base64url');}
+function hmac(s){return crypto.createHmac('sha256',SECRET).update(s).digest('hex');}
+function sign(t){return t+'.'+hmac(t);}
+function verify(v){
+  if(!v) return null;
+  const i=v.lastIndexOf('.'); if(i<1) return null;
+  const t=v.slice(0,i), sig=v.slice(i+1);
+  return hmac(t)===sig ? t : null;
+}
+function readJson(f,fb){ try{return JSON.parse(fs.readFileSync(f,'utf8'));}catch{return fb;} }
+function writeJsonAtomic(f,obj){
+  const tmp=f+'.tmp.'+process.pid;
+  fs.writeFileSync(tmp,JSON.stringify(obj,null,2));
+  fs.renameSync(tmp,f);
+}
+function saveUsers(){ writeJsonAtomic(USERS_FILE,Users); }
+function saveSettings(){ writeJsonAtomic(SETTINGS_FILE,Settings); }
+
+function cookies(req){
+  const h=req.headers.cookie||''; const o={};
+  h.split(';').forEach(p=>{ const j=p.indexOf('='); if(j>0) o[p.slice(0,j).trim()]=decodeURIComponent(p.slice(j+1).trim()); });
+  return o;
+}
+function setCookie(res,name,val,opt={}){
+  const parts=[`${name}=${encodeURIComponent(val)}`,`Path=${opt.path||'/'}`];
+  if(typeof opt.maxAge==='number') parts.push(`Max-Age=${opt.maxAge}`);
+  if(opt.httpOnly!==false) parts.push('HttpOnly');
+  parts.push(`SameSite=${opt.sameSite||'Lax'}`);
+  if(opt.secure!==false) parts.push('Secure');
+  res.append('Set-Cookie',parts.join('; '));
+}
+function clearCookie(res,name){ setCookie(res,name,'',{maxAge:0,path:'/',httpOnly:true,sameSite:'Lax',secure:COOKIE_SECURE}); }
+
+function defaultSettings(){
+  return {
+    uiLanguage:'en',
+    site:{brandName:'CSS Studio',tagline:'Say “CSS”, witness the miracle.',wakeWord:'CSS',logoMainText:'CSS',logoSubText:'STUDIO',accentColor:'#00ff3a'},
+    visuals:{discSize:360,aura:18,breathSeconds:2.8,swirl:0.18,drift:0.12,bgPreset:'green_mystic'},
+    customDomain:{enabled:false,domain:'',dnsTxtToken:'',verifiedAt:0}
+  };
+}
+function deepMerge(a,b){
+  if(!b||typeof b!=='object') return a;
+  for(const k of Object.keys(b)){
+    const v=b[k];
+    if(v&&typeof v==='object'&&!Array.isArray(v)){
+      if(!a[k]||typeof a[k]!=='object') a[k]={};
+      deepMerge(a[k],v);
+    } else a[k]=v;
+  }
+  return a;
+}
+
+function userKey(provider,providerId){ return `${provider}:${String(providerId||'').trim()}`; }
+function upsertUser({provider,providerId,email,name,picture}){
+  const key=userKey(provider,providerId);
+  let id=Users.byKey[key];
+  if(!id){ id='u_'+rand(12); Users.byKey[key]=id; }
+  const u=Users.byId[id]||{id,createdAt:now()};
+  u.updatedAt=now();
+  u.provider=provider; u.providerId=String(providerId||'');
+  u.email=email||u.email||''; u.name=name||u.name||''; u.picture=picture||u.picture||'';
+  Users.byId[id]=u; saveUsers();
+  return u;
+}
+
+function createSession(userId){
+  const token='s_'+rand(24);
+  const expiresAt=now()+TTL_SEC*1000;
+  Sessions.set(token,{userId,expiresAt});
+  return {token,expiresAt};
+}
+function getSession(req){
+  const raw=cookies(req)[COOKIE];
+  const token=verify(raw);
+  if(!token) return null;
+  const s=Sessions.get(token);
+  if(!s) return null;
+  if(s.expiresAt<now()){ Sessions.delete(token); return null; }
+  return {token,...s};
+}
+function setSessionCookie(res,token,expiresAt){
+  const maxAge=Math.max(0,Math.floor((expiresAt-now())/1000));
+  setCookie(res,COOKIE,sign(token),{path:'/',maxAge,httpOnly:true,sameSite:'Lax',secure:COOKIE_SECURE});
+}
+function json(res,obj,code=200){ res.status(code).type('application/json').send(JSON.stringify(obj)); }
+
+async function fetchJson(url,opt){
+  const r=await fetch(url,opt);
+  const t=await r.text();
+  let j=null; try{j=JSON.parse(t);}catch{}
+  return {ok:r.ok,status:r.status,text:t,json:j};
+}
+function mustEnv(k){ const v=process.env[k]; if(!v) throw new Error('Missing env: '+k); return v; }
+function q(url,params){
+  const u=new URL(url);
+  Object.entries(params||{}).forEach(([k,v])=>{ if(v!==undefined&&v!==null) u.searchParams.set(k,String(v)); });
+  return u.toString();
+}
+
+function getUserSettings(userId){
+  const base=defaultSettings();
+  const saved=(Settings.byUser&&Settings.byUser[userId])||{};
+  return deepMerge(base, JSON.parse(JSON.stringify(saved)));
+}
+function setUserSettings(userId,patch){
+  if(!Settings.byUser) Settings.byUser={};
+  const cur=Settings.byUser[userId]||{};
+  Settings.byUser[userId]=deepMerge(cur, patch||{});
+  saveSettings();
+  return getUserSettings(userId);
+}
+
+const app=express();
+if(TRUST_PROXY) app.set('trust proxy',1);
+app.use(express.json({limit:'256kb'}));
+app.use(express.static(PUBLIC_DIR,{etag:true,maxAge:'5m'}));
+
+app.get('/api/health',(req,res)=>json(res,{ok:true,ts:now()}));
+
+app.get('/api/me',(req,res)=>{
+  const s=getSession(req);
+  if(!s) return json(res,{ok:true,loggedIn:false,user:null,settings:defaultSettings()});
+  const u=Users.byId[s.userId]||null;
+  const settings=getUserSettings(s.userId);
+  return json(res,{ok:true,loggedIn:!!u,user:u,settings});
+});
+
+app.post('/api/settings',(req,res)=>{
+  const s=getSession(req);
+  if(!s) return json(res,{ok:false,error:'NOT_LOGGED_IN'},401);
+  const settings=setUserSettings(s.userId,req.body||{});
+  return json(res,{ok:true,settings});
+});
+
+app.get('/api/logout',(req,res)=>{
+  const s=getSession(req);
+  if(s&&s.token) Sessions.delete(s.token);
+  clearCookie(res,COOKIE);
+  ['css_g_state','css_gh_state','css_fb_state','css_wx_state'].forEach(n=>clearCookie(res,n));
+  return json(res,{ok:true});
+});
+
+// -------- Google OAuth --------
+app.get('/api/auth/google',(req,res)=>{
+  try{
+    const client_id=mustEnv('GOOGLE_CLIENT_ID');
+    const state=rand(18);
+    setCookie(res,'css_g_state',state,{maxAge:600,httpOnly:true,sameSite:'Lax',secure:COOKIE_SECURE});
+    const redirect_uri=`${BASE_URL}/oauth/google/callback`;
+    const url=q('https://accounts.google.com/o/oauth2/v2/auth',{
+      client_id,redirect_uri,response_type:'code',
+      scope:'openid email profile',state,prompt:'select_account'
+    });
+    res.status(302).set('Location',url).end();
+  }catch(e){ console.error('[google auth]',e); res.status(500).end('Internal Server Error'); }
+});
+
+app.get('/oauth/google/callback', async (req,res)=>{
+  try{
+    const c=cookies(req);
+    if(!c.css_g_state || String(req.query.state||'')!==c.css_g_state) return res.status(400).end('Bad state');
+    const code=String(req.query.code||''); if(!code) return res.status(400).end('Missing code');
+
+    const client_id=mustEnv('GOOGLE_CLIENT_ID');
+    const client_secret=mustEnv('GOOGLE_CLIENT_SECRET');
+    const redirect_uri=`${BASE_URL}/oauth/google/callback`;
+
+    const tok=await fetchJson('https://oauth2.googleapis.com/token',{
+      method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({client_id,client_secret,code,redirect_uri,grant_type:'authorization_code'}).toString()
+    });
+    if(!tok.ok||!tok.json||!tok.json.access_token){ console.error('[google token]',tok.status,tok.text); return res.status(500).end('Google token error'); }
+
+    const me=await fetchJson('https://www.googleapis.com/oauth2/v3/userinfo',{
+      headers:{'Authorization':`Bearer ${tok.json.access_token}`}
+    });
+    if(!me.ok||!me.json){ console.error('[google me]',me.status,me.text); return res.status(500).end('Google userinfo error'); }
+
+    const u=upsertUser({provider:'google',providerId:me.json.sub,email:me.json.email,name:me.json.name,picture:me.json.picture});
+    const sess=createSession(u.id);
+    setSessionCookie(res,sess.token,sess.expiresAt);
+    clearCookie(res,'css_g_state');
+    res.status(302).set('Location','/').end();
+  }catch(e){ console.error('[google cb]',e); res.status(500).end('Internal Server Error'); }
+});
+
+// -------- GitHub OAuth --------
+app.get('/api/auth/github',(req,res)=>{
+  try{
+    const client_id=mustEnv('GITHUB_CLIENT_ID');
+    const state=rand(18);
+    setCookie(res,'css_gh_state',state,{maxAge:600,httpOnly:true,sameSite:'Lax',secure:COOKIE_SECURE});
+    const redirect_uri=`${BASE_URL}/oauth/github/callback`;
+    const url=q('https://github.com/login/oauth/authorize',{client_id,redirect_uri,scope:'read:user user:email',state});
+    res.status(302).set('Location',url).end();
+  }catch(e){ console.error('[gh auth]',e); res.status(500).end('Internal Server Error'); }
+});
+
+app.get('/oauth/github/callback', async (req,res)=>{
+  try{
+    const c=cookies(req);
+    if(!c.css_gh_state || String(req.query.state||'')!==c.css_gh_state) return res.status(400).end('Bad state');
+    const code=String(req.query.code||''); if(!code) return res.status(400).end('Missing code');
+
+    const client_id=mustEnv('GITHUB_CLIENT_ID');
+    const client_secret=mustEnv('GITHUB_CLIENT_SECRET');
+    const redirect_uri=`${BASE_URL}/oauth/github/callback`;
+
+    const tok=await fetchJson('https://github.com/login/oauth/access_token',{
+      method:'POST',
+      headers:{'Accept':'application/json','Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({client_id,client_secret,code,redirect_uri}).toString()
+    });
+    if(!tok.ok||!tok.json||!tok.json.access_token){ console.error('[gh token]',tok.status,tok.text); return res.status(500).end('GitHub token error'); }
+
+    const access=tok.json.access_token;
+    const me=await fetchJson('https://api.github.com/user',{headers:{'Authorization':`Bearer ${access}`,'User-Agent':'cssstudio'}});
+    if(!me.ok||!me.json){ console.error('[gh me]',me.status,me.text); return res.status(500).end('GitHub me error'); }
+
+    let email='';
+    const em=await fetchJson('https://api.github.com/user/emails',{headers:{'Authorization':`Bearer ${access}`,'User-Agent':'cssstudio'}});
+    if(em.ok&&Array.isArray(em.json)){ const p=em.json.find(x=>x&&x.primary)||em.json[0]; email=(p&&p.email)||''; }
+
+    const u=upsertUser({provider:'github',providerId:me.json.id,email,name:me.json.name||me.json.login,picture:me.json.avatar_url});
+    const sess=createSession(u.id);
+    setSessionCookie(res,sess.token,sess.expiresAt);
+    clearCookie(res,'css_gh_state');
+    res.status(302).set('Location','/').end();
+  }catch(e){ console.error('[gh cb]',e); res.status(500).end('Internal Server Error'); }
+});
+
+// -------- Facebook OAuth --------
+app.get('/api/auth/facebook',(req,res)=>{
+  try{
+    const client_id=mustEnv('FACEBOOK_APP_ID');
+    const state=rand(18);
+    setCookie(res,'css_fb_state',state,{maxAge:600,httpOnly:true,sameSite:'Lax',secure:COOKIE_SECURE});
+    const redirect_uri=`${BASE_URL}/oauth/facebook/callback`;
+    const url=q('https://www.facebook.com/v18.0/dialog/oauth',{
+      client_id,redirect_uri,state,response_type:'code',scope:'public_profile,email'
+    });
+    res.status(302).set('Location',url).end();
+  }catch(e){ console.error('[fb auth]',e); res.status(500).end('Internal Server Error'); }
+});
+
+app.get('/oauth/facebook/callback', async (req,res)=>{
+  try{
+    const c=cookies(req);
+    if(!c.css_fb_state || String(req.query.state||'')!==c.css_fb_state) return res.status(400).end('Bad state');
+    const code=String(req.query.code||''); if(!code) return res.status(400).end('Missing code');
+
+    const client_id=mustEnv('FACEBOOK_APP_ID');
+    const client_secret=mustEnv('FACEBOOK_APP_SECRET');
+    const redirect_uri=`${BASE_URL}/oauth/facebook/callback`;
+
+    const tok=await fetchJson(q('https://graph.facebook.com/v18.0/oauth/access_token',{client_id,client_secret,redirect_uri,code}),{});
+    if(!tok.ok||!tok.json||!tok.json.access_token){ console.error('[fb token]',tok.status,tok.text); return res.status(500).end('Facebook token error'); }
+
+    const me=await fetchJson(q('https://graph.facebook.com/me',{fields:'id,name,email,picture',access_token:tok.json.access_token}),{});
+    if(!me.ok||!me.json){ console.error('[fb me]',me.status,me.text); return res.status(500).end('Facebook me error'); }
+
+    const pic=me.json.picture && me.json.picture.data && me.json.picture.data.url;
+    const u=upsertUser({provider:'facebook',providerId:me.json.id,email:me.json.email||'',name:me.json.name||'',picture:pic||''});
+    const sess=createSession(u.id);
+    setSessionCookie(res,sess.token,sess.expiresAt);
+    clearCookie(res,'css_fb_state');
+    res.status(302).set('Location','/').end();
+  }catch(e){ console.error('[fb cb]',e); res.status(500).end('Internal Server Error'); }
+});
+
+// -------- WeChat (stub) --------
+app.get('/api/auth/wechat',(req,res)=>json(res,{ok:false,error:'WECHAT_TODO'},501));
+
+app.use((err,req,res,next)=>{ console.error('[express]',err); res.status(500).end('Internal Server Error'); });
+
+app.listen(PORT,'127.0.0.1',()=>{
+  console.log('[cssstudio] base_url='+BASE_URL);
+  console.log('[cssstudio] public_dir='+PUBLIC_DIR);
+  console.log('[cssstudio] listening http://127.0.0.1:'+PORT);
+});

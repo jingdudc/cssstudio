@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>CSS Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <!-- top activation strip (hover/click) -->
+  <div class="topbar-hit" id="topbarHit"></div>
+
+  <!-- top menu -->
+  <header class="topbar" id="topbar">
+    <!-- left: language -->
+    <div class="dd left" id="langDD">
+      <div class="pill" id="langBtn" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 22a10 10 0 1 0-10-10 10 10 0 0 0 10 10Z" stroke="rgba(255,255,255,.85)" stroke-width="1.5"/>
+          <path d="M2.5 12h19" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>
+          <path d="M12 2c2.6 2.7 4.2 6.1 4.2 10S14.6 19.3 12 22" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>
+          <path d="M12 2c-2.6 2.7-4.2 6.1-4.2 10S9.4 19.3 12 22" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>
+        </svg>
+        <span class="label" id="langLabel">Language</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M7 10l5 5 5-5" stroke="rgba(255,255,255,.70)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="dd-panel" role="menu" aria-label="Language menu">
+        <a class="dd-item" data-lang="en" role="menuitem" tabindex="0">
+          <span class="flag">🇺🇸</span>
+          <span class="dd-text">
+            <span class="dd-title">English</span>
+            <span class="dd-sub">EN</span>
+          </span>
+          <span class="dd-code">EN</span>
+        </a>
+        <a class="dd-item" data-lang="zh" role="menuitem" tabindex="0">
+          <span class="flag">🇨🇳</span>
+          <span class="dd-text">
+            <span class="dd-title">中文</span>
+            <span class="dd-sub">ZH</span>
+          </span>
+          <span class="dd-code">ZH</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- right: login / user -->
+    <div class="dd right" id="loginDD">
+      <div class="pill login" id="loginBtn" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">
+        <span class="badge" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" fill="none">
+            <path d="M12 13a4.2 4.2 0 1 0-4.2-4.2A4.2 4.2 0 0 0 12 13Z" stroke="rgba(255,255,255,.85)" stroke-width="1.6"/>
+            <path d="M4.5 21a7.5 7.5 0 0 1 15 0" stroke="rgba(255,255,255,.60)" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="label" id="loginLabel">Login</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M7 10l5 5 5-5" stroke="rgba(255,255,255,.70)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="dd-panel" id="loginPanel" role="menu" aria-label="Login menu">
+        <!-- logged out -->
+        <div id="loggedOut">
+          <a class="dd-item" href="/api/auth/google" role="menuitem">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5.1a4.4 4.4 0 0 1-1.9 2.9v2.3h3.1c1.8-1.6 2.7-4 2.7-6.9Z" fill="rgba(255,255,255,.85)"/>
+              <path d="M12 22c2.4 0 4.4-.8 5.9-2.1l-3.1-2.3c-.9.6-2 .9-2.8.9a5.4 5.4 0 0 1-5.1-3.7H3.7v2.3A10 10 0 0 0 12 22Z" fill="rgba(255,255,255,.60)"/>
+              <path d="M6.9 14.8a5.9 5.9 0 0 1 0-3.6V8.9H3.7a10 10 0 0 0 0 6.2l3.2-.3Z" fill="rgba(255,255,255,.45)"/>
+              <path d="M12 5.9c1.3 0 2.4.4 3.3 1.3l2.5-2.5A8.7 8.7 0 0 0 12 2 10 10 0 0 0 3.7 8.9l3.2 2.3A5.4 5.4 0 0 1 12 5.9Z" fill="rgba(255,255,255,.70)"/>
+            </svg>
+            <span class="dd-text">
+              <span class="dd-title" data-i18n="login_google">Continue with Google</span>
+              <span class="dd-sub">OAuth</span>
+            </span>
+          </a>
+
+          <a class="dd-item" href="/api/auth/github" role="menuitem">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.8c-3 .7-3.6-1.3-3.6-1.3a2.8 2.8 0 0 0-1.2-1.6c-1-.7.1-.7.1-.7a2.2 2.2 0 0 1 1.6 1.1 2.3 2.3 0 0 0 3.1.9 2.3 2.3 0 0 1 .7-1.4c-2.4-.3-4.9-1.2-4.9-5.2A4 4 0 0 1 6.4 8a3.7 3.7 0 0 1 .1-2.7s.9-.3 2.8 1.1a9.7 9.7 0 0 1 5.2 0c1.9-1.4 2.8-1.1 2.8-1.1a3.7 3.7 0 0 1 .1 2.7 4 4 0 0 1 1.1 2.8c0 4.1-2.5 4.9-4.9 5.2a2.6 2.6 0 0 1 .8 2v3c0 .3.2.6.7.5A10 10 0 0 0 12 2Z" fill="rgba(255,255,255,.85)"/>
+            </svg>
+            <span class="dd-text">
+              <span class="dd-title" data-i18n="login_github">Continue with GitHub</span>
+              <span class="dd-sub">OAuth</span>
+            </span>
+          </a>
+
+          <a class="dd-item" href="/api/auth/facebook" role="menuitem">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M14 9h2V6h-2c-2.2 0-4 1.8-4 4v2H8v3h2v7h3v-7h3l1-3h-4v-2c0-.6.4-1 1-1Z" fill="rgba(255,255,255,.85)"/>
+            </svg>
+            <span class="dd-text">
+              <span class="dd-title" data-i18n="login_facebook">Continue with Facebook</span>
+              <span class="dd-sub">OAuth</span>
+            </span>
+          </a>
+        </div>
+
+        <!-- logged in -->
+        <div id="loggedIn" style="display:none;">
+          <div class="dd-item" style="cursor:default;">
+            <span class="badge" aria-hidden="true">
+              <img id="userPic" alt="" style="width:20px;height:20px;border-radius:999px;display:none;"/>
+              <svg id="userPicFallback" class="ico" viewBox="0 0 24 24" fill="none">
+                <path d="M12 13a4.2 4.2 0 1 0-4.2-4.2A4.2 4.2 0 0 0 12 13Z" stroke="rgba(255,255,255,.85)" stroke-width="1.6"/>
+                <path d="M4.5 21a7.5 7.5 0 0 1 15 0" stroke="rgba(255,255,255,.60)" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="dd-text">
+              <span class="dd-title" id="userName">User</span>
+              <span class="dd-sub" id="userEmail"></span>
+            </span>
+          </div>
+
+          <div class="dd-sep"></div>
+
+          <!-- panel links placeholder (later you can wire to your real routes/panels) -->
+          <a class="dd-item" href="/#" role="menuitem">
+            <span class="flag">🧩</span>
+            <span class="dd-text">
+              <span class="dd-title" data-i18n="panel_center">Panels Center</span>
+              <span class="dd-sub" data-i18n="panel_center_sub">Open your workspace</span>
+            </span>
+          </a>
+
+          <a class="dd-item" href="/api/logout" role="menuitem">
+            <span class="flag">↩︎</span>
+            <span class="dd-text">
+              <span class="dd-title" data-i18n="logout">Logout</span>
+              <span class="dd-sub">/api/logout</span>
+            </span>
+          </a>
+        </div>
+      </div>
+    </div>
+  
+
+    <div class="topbar-center">
+    <span class="site-title" id="siteTitle">CSS&nbsp;STUDIO</span>
+  </div>
+</header>
+
+  <!-- center title for logged-in -->
+  <!-- div class="site-title" id="siteTitle">CSSSTUDIO.APP</div-->
+  
+
+  <!-- stage -->
+  <main class="stage" id="stage">
+    <section class="brand" aria-label="CSS Studio hero">
+      <div class="ring">
+        <div class="ring-halo" aria-hidden="true"></div>
+        <div class="logo" aria-hidden="true">
+          <div class="main" id="logoMain">CSS</div>
+          <div class="sub" id="logoSub">STUDIO</div>
+        </div>
+      </div>
+
+      <div class="tagline" id="tagline">
+        Say “CSS”, witness the miracle.
+      </div>
+    </section>
+  </main>
+
+<script>
+(() => {
+  // -----------------------------
+  // i18n (minimal, stable)
+  // -----------------------------
+  const I18N = {
+    en: {
+      language: "Language",
+      login: "Login",
+      tagline: 'Say “CSS”, witness the miracle.',
+      login_google: "Continue with Google",
+      login_github: "Continue with GitHub",
+      login_facebook: "Continue with Facebook",
+      panel_center: "Panels Center",
+      panel_center_sub: "Open your workspace",
+      logout: "Logout",
+    },
+    zh: {
+      language: "语言",
+      login: "登录",
+      tagline: '轻声说“CSS”，见证奇迹。',
+      login_google: "使用 Google 登录",
+      login_github: "使用 GitHub 登录",
+      login_facebook: "使用 Facebook 登录",
+      panel_center: "作品中心",
+      panel_center_sub: "进入你的工作台",
+      logout: "退出登录",
+    }
+  };
+
+  const $ = (s, el=document) => el.querySelector(s);
+  const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+
+  const topbar = $("#topbar");
+  const topbarHit = $("#topbarHit");
+  const stage = $("#stage");
+
+  const langDD = $("#langDD");
+  const langBtn = $("#langBtn");
+  const langLabel = $("#langLabel");
+
+  const loginDD = $("#loginDD");
+  const loginBtn = $("#loginBtn");
+  const loginLabel = $("#loginLabel");
+
+  const taglineEl = $("#tagline");
+  const siteTitle = $("#siteTitle");
+
+  const loggedOut = $("#loggedOut");
+  const loggedIn = $("#loggedIn");
+  const userName = $("#userName");
+  const userEmail = $("#userEmail");
+  const userPic = $("#userPic");
+  const userPicFallback = $("#userPicFallback");
+
+  let hideTimer = null;
+
+  function setLang(lang){
+    const dict = I18N[lang] || I18N.en;
+    document.documentElement.lang = (lang === "zh") ? "zh" : "en";
+    langLabel.textContent = dict.language;
+    loginLabel.textContent = dict.login;
+    taglineEl.textContent = dict.tagline;
+    $$("[data-i18n]").forEach(el => {
+      const k = el.getAttribute("data-i18n");
+      if (dict[k]) el.textContent = dict[k];
+    });
+    // show short label in pill (like "ZH"/"EN") on mobile feel:
+    const short = (lang === "zh") ? "ZH" : "EN";
+    // keep your design: language pill text stays "Language/语言", but dropdown shows EN/ZH.
+    localStorage.setItem("css_lang", lang);
+  }
+
+  // -----------------------------
+  // Topbar show/hide (5 seconds)
+  // -----------------------------
+  function showMenu(){
+    document.body.classList.add("menu-visible");
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => document.body.classList.remove("menu-visible"), 5000);
+  }
+
+  // any click anywhere shows
+  window.addEventListener("pointerdown", () => showMenu(), {passive:true});
+  // hover near top shows
+  topbarHit.addEventListener("pointermove", () => showMenu(), {passive:true});
+  // keyboard focus shows
+  window.addEventListener("focusin", () => showMenu());
+
+  // -----------------------------
+  // Dropdown behavior
+  // -----------------------------
+  function closeAllDD(){
+    [langDD, loginDD].forEach(dd => dd.classList.remove("open"));
+    langBtn.setAttribute("aria-expanded","false");
+    loginBtn.setAttribute("aria-expanded","false");
+  }
+
+  function toggleDD(dd, btn){
+    const open = dd.classList.contains("open");
+    closeAllDD();
+    if (!open){
+      dd.classList.add("open");
+      btn.setAttribute("aria-expanded","true");
+      showMenu();
+    }
+  }
+
+  langBtn.addEventListener("click", (e)=>{ e.stopPropagation(); toggleDD(langDD, langBtn); });
+  loginBtn.addEventListener("click",(e)=>{ e.stopPropagation(); toggleDD(loginDD, loginBtn); });
+  window.addEventListener("click", () => closeAllDD());
+
+  // language click
+  $$(".dd-item[data-lang]").forEach(item => {
+    item.addEventListener("click", (e)=>{
+      e.preventDefault();
+      const lang = item.getAttribute("data-lang");
+      setLang(lang);
+      closeAllDD();
+    });
+  });
+
+  // -----------------------------
+  // Load settings + auth state from /api/me (if available)
+  // -----------------------------
+  async function loadMe(){
+    try{
+      const r = await fetch("/api/me", { credentials:"include" });
+      if(!r.ok) return;
+      const j = await r.json();
+      // settings -> CSS vars
+      const s = (j && j.settings) || {};
+      const visuals = s.visuals || {};
+      const site = s.site || {};
+
+      if (visuals.discSize) document.documentElement.style.setProperty("--ring-size", String(visuals.discSize) + "px");
+      if (visuals.breathSeconds) document.documentElement.style.setProperty("--breath-seconds", String(visuals.breathSeconds));
+      if (site.accentColor) document.documentElement.style.setProperty("--accent", String(site.accentColor));
+
+      // logo text (keep CSS/STUDIO centered)
+      if (site.logoMainText) $("#logoMain").textContent = site.logoMainText;
+      if (site.logoSubText) $("#logoSub").textContent = site.logoSubText;
+
+      // language from server setting wins, else localStorage
+      const uiLang = (s.uiLanguage || localStorage.getItem("css_lang") || "en");
+      setLang(uiLang);
+
+      // login state
+      const loggedInNow = !!(j && j.loggedIn && j.user);
+      document.body.classList.toggle("logged-in", loggedInNow);
+
+      if (loggedInNow){
+        const u = j.user || {};
+        loginLabel.textContent = (u.name || "Account");
+        if (siteTitle) siteTitle.textContent = (site.brandName ? site.brandName.toUpperCase() : "CSSSTUDIO.APP");
+
+        loggedOut.style.display = "none";
+        loggedIn.style.display = "block";
+
+        userName.textContent = u.name || "User";
+        userEmail.textContent = u.email || "";
+
+        const pic = (u.picture || "").trim();
+        if (pic){
+          userPic.src = pic;
+          userPic.style.display = "block";
+          userPicFallback.style.display = "none";
+        }else{
+          userPic.style.display = "none";
+          userPicFallback.style.display = "block";
+        }
+      } else {
+        // logged out UI
+        loggedOut.style.display = "block";
+        loggedIn.style.display = "none";
+        loginLabel.textContent = I18N[document.documentElement.lang]?.login || I18N.en.login;
+        if (siteTitle) siteTitle.textContent = "CSSSTUDIO.APP";
+      }
+    }catch(e){
+      // fail silently
+      const lang = localStorage.getItem("css_lang") || "en";
+      setLang(lang);
+    }
+  }
+
+  // init language asap (so it doesn't flash)
+  setLang(localStorage.getItem("css_lang") || "en");
+  // show menu briefly on first load
+  showMenu();
+  // load me/settings
+  loadMe();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+/* CSS Studio runtime patch (v1.2.3) - iOS2026 glass + green/black orb */
+
+:root{
+  --bg0:#030705;
+  --bg1:#03130b;
+  --green:#00ff77;
+  --green2:#00c85a;
+  --glass: rgba(255,255,255,.10);
+  --glass2: rgba(255,255,255,.06);
+  --stroke: rgba(255,255,255,.18);
+  --stroke2: rgba(0,255,120,.22);
+  --shadow: rgba(0,0,0,.55);
+
+  /* logo sizing targets */
+  --logoW-desktop: 20vw;   /* 1/5 screen */
+  --logoW-mobile: 33vw;    /* 1/3 screen */
+  --logoMax: 320px;
+  --logoMin: 140px;
+
+  /* audio pulse (0..1) */
+  --orb-pulse: .12;
+  --orb-glow:  0.35;
+}
+
+html,body{
+  background: radial-gradient(1200px 900px at 50% 35%, rgba(0,255,120,.12), transparent 55%),
+              radial-gradient(900px 700px at 50% 55%, rgba(0,170,80,.10), transparent 55%),
+              linear-gradient(180deg, var(--bg1), var(--bg0));
+}
+
+/* top pills glass */
+.pill, .menu{
+  background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.06));
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: 0 18px 50px rgba(0,0,0,.40);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+
+/* ensure logo is a TRUE circle */
+#logo.logo{
+  width: min(var(--logoW-desktop), var(--logoMax));
+  aspect-ratio: 1 / 1;
+  height: auto !important;
+  border-radius: 999px !important;
+  position: relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  overflow:hidden;
+
+  /* glass orb body */
+  background:
+    radial-gradient(130% 100% at 30% 20%, rgba(255,255,255,.26), rgba(255,255,255,0) 45%),
+    radial-gradient(130% 120% at 60% 70%, rgba(0,255,120,.18), rgba(0,255,120,0) 55%),
+    radial-gradient(140% 140% at 50% 55%, rgba(0,0,0,.55), rgba(0,0,0,.85) 60%),
+    linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0));
+
+  border: 1px solid rgba(255,255,255,.22);
+  box-shadow:
+    0 0 calc(60px * var(--orb-glow)) rgba(0,255,120,.55),
+    0 0 calc(130px * var(--orb-glow)) rgba(0,255,120,.28),
+    0 30px 80px rgba(0,0,0,.55);
+  transform: translateZ(0);
+}
+
+/* iOS-like rim highlight + reflection edge */
+#logo.logo::before{
+  content:"";
+  position:absolute; inset:-2%;
+  border-radius: 999px;
+  background:
+    radial-gradient(120% 80% at 35% 18%, rgba(255,255,255,.55), rgba(255,255,255,0) 55%),
+    radial-gradient(120% 120% at 75% 85%, rgba(0,255,120,.18), rgba(0,255,120,0) 55%),
+    conic-gradient(from 220deg,
+      rgba(255,255,255,.20),
+      rgba(255,255,255,0) 20%,
+      rgba(0,255,120,.18) 40%,
+      rgba(255,255,255,0) 70%,
+      rgba(255,255,255,.14)
+    );
+  mix-blend-mode: screen;
+  opacity: .75;
+  filter: blur(.2px);
+  pointer-events:none;
+}
+
+/* inner glossy arc */
+#logo.logo::after{
+  content:"";
+  position:absolute;
+  left: 12%;
+  right: 12%;
+  top: 10%;
+  height: 28%;
+  border-radius: 999px;
+  background: radial-gradient(120% 120% at 30% 60%, rgba(255,255,255,.58), rgba(255,255,255,0) 70%);
+  opacity:.55;
+  transform: rotate(-8deg);
+  filter: blur(.3px);
+  pointer-events:none;
+}
+
+#logo .logoText{
+  font-weight: 700;
+  letter-spacing: .06em;
+  font-size: clamp(44px, 7vw, 92px);
+  color: rgba(255,255,255,.96);
+  text-shadow:
+    0 0 calc(24px * var(--orb-glow)) rgba(0,255,120,.45),
+    0 12px 28px rgba(0,0,0,.35);
+}
+
+#logo .logoSub{
+  margin-top: 8px;
+  letter-spacing: .55em;
+  font-size: clamp(12px, 1.8vw, 18px);
+  color: rgba(255,255,255,.78);
+  text-shadow: 0 0 calc(16px * var(--orb-glow)) rgba(0,255,120,.30);
+}
+
+/* audio pulse: amplify glow & subtle scale */
+#logo.logo{
+  animation: orbIdle 5s ease-in-out infinite;
+}
+@keyframes orbIdle{
+  0%,100%{ transform: scale(1); }
+  50%{ transform: scale(1.01); }
+}
+#logo.logo[data-audio="1"]{
+  transform: scale(calc(1 + (var(--orb-pulse) * .06)));
+  box-shadow:
+    0 0 calc(80px * (0.2 + var(--orb-pulse))) rgba(0,255,120,.75),
+    0 0 calc(170px * (0.2 + var(--orb-pulse))) rgba(0,255,120,.32),
+    0 35px 90px rgba(0,0,0,.60);
+}
+
+/* responsive sizing: mobile 1/3 width */
+@media (max-width: 640px){
+  #logo.logo{
+    width: min(var(--logoW-mobile), 260px);
+  }
+}
+
+/* mic overlay glass card */
+#micOverlay{
+  position: fixed;
+  inset: 0;
+  display: none;
+  justify-content:center;
+  align-items:center;
+  z-index: 9999;
+  background: radial-gradient(1200px 900px at 50% 45%, rgba(0,255,120,.12), transparent 60%),
+              rgba(0,0,0,.35);
+}
+
+#micOverlay .micCard{
+  width: min(86vw, 420px);
+  border-radius: 26px;
+  padding: 22px 18px;
+  text-align:center;
+  background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06));
+  border: 1px solid rgba(255,255,255,.18);
+  box-shadow: 0 30px 90px rgba(0,0,0,.55);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+#micOverlay .micIcon{
+  width: 110px; height: 110px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  background:
+    radial-gradient(120% 90% at 30% 15%, rgba(255,255,255,.55), rgba(255,255,255,0) 55%),
+    radial-gradient(130% 130% at 60% 75%, rgba(0,255,120,.22), rgba(0,255,120,0) 60%),
+    radial-gradient(140% 140% at 50% 55%, rgba(0,0,0,.58), rgba(0,0,0,.88) 62%);
+  border: 1px solid rgba(255,255,255,.22);
+  box-shadow:
+    0 0 70px rgba(0,255,120,.32),
+    0 0 140px rgba(0,255,120,.16);
+  position: relative;
+  overflow:hidden;
+}
+
+#micOverlay .micIcon::before{
+  content:"";
+  position:absolute; inset:-3%;
+  border-radius: 999px;
+  background:
+    radial-gradient(120% 80% at 35% 18%, rgba(255,255,255,.60), rgba(255,255,255,0) 60%),
+    conic-gradient(from 220deg, rgba(255,255,255,.18), rgba(255,255,255,0) 28%, rgba(0,255,120,.18), rgba(255,255,255,0) 75%, rgba(255,255,255,.12));
+  mix-blend-mode: screen;
+  opacity:.75;
+  pointer-events:none;
+}
+
+#micOverlay .micTitle{
+  font-size: 18px;
+  color: rgba(255,255,255,.92);
+  margin: 6px 0 6px;
+}
+#micOverlay .micDesc{
+  font-size: 14px;
+  color: rgba(255,255,255,.72);
+  margin: 0 0 14px;
+}
+#micOverlay .micActions{
+  display:flex;
+  gap: 10px;
+  justify-content:center;
+}
+#micOverlay .micActions button{
+  border-radius: 14px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255,255,255,.18);
+  background: linear-gradient(180deg, rgba(0,255,120,.22), rgba(0,255,120,.10));
+  color: rgba(255,255,255,.92);
+}
+#micOverlay .micActions button.secondary{
+  background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+}

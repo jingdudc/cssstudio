@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Work — CSS Studio</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;background:#050707;color:#e8ffee}
+    .wrap{max-width:980px;margin:0 auto;padding:22px}
+    a{color:#9bffbe;text-decoration:none}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+    .btn{border:1px solid rgba(155,255,190,.25);background:rgba(155,255,190,.08);color:#d8ffe6;border-radius:12px;padding:10px 12px;cursor:pointer}
+    .btn:hover{background:rgba(155,255,190,.14)}
+    .danger{border-color:rgba(255,120,120,.25);background:rgba(255,120,120,.06)}
+    .card{border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);border-radius:16px;padding:16px}
+    .title{font-weight:800;font-size:22px;margin:0 0 8px 0}
+    .muted{color:rgba(232,255,238,.65)}
+    .tag{font-size:12px;border:1px solid rgba(155,255,190,.18);padding:3px 8px;border-radius:999px;color:#bfffd4}
+    .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 0 0}
+    .player{margin-top:14px}
+    audio,video{width:100%;outline:none}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="muted"><a href="/works/">← Works</a></div>
+      <div style="display:flex;gap:10px">
+        <button id="copyBtn" class="btn">Copy media URL</button>
+        <button id="delBtn" class="btn danger">Delete</button>
+      </div>
+    </div>
+
+    <div id="box" class="card">
+      <div class="muted">Loading…</div>
+    </div>
+  </div>
+
+<script>
+(async function(){
+  const box = document.getElementById('box');
+  const delBtn = document.getElementById('delBtn');
+  const copyBtn = document.getElementById('copyBtn');
+
+  function escapeHtml(s){
+    return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+  function fmtTime(ts){
+    if(!ts) return '';
+    const d = new Date(ts);
+    return d.toLocaleString();
+  }
+  function qs(name){
+    const u = new URL(location.href);
+    return u.searchParams.get(name) || '';
+  }
+  async function api(path, opts){
+    const r = await fetch(path, Object.assign({ credentials:'include' }, opts||{}));
+    const txt = await r.text();
+    let j = null; try{ j = JSON.parse(txt); }catch(e){}
+    if(!r.ok) throw new Error((j && j.error) ? j.error : (txt || ('HTTP '+r.status)));
+    return j;
+  }
+
+  const id = qs('id');
+  if(!id){
+    box.innerHTML = `<div class="muted">Missing id.</div>`;
+    delBtn.disabled = true;
+    copyBtn.disabled = true;
+    return;
+  }
+
+  let work = null;
+
+  async function load(){
+    try{
+      const r = await api('/api/works/' + encodeURIComponent(id));
+      work = r.work;
+      render();
+    }catch(e){
+      box.innerHTML = `<div class="muted">Failed: ${escapeHtml(e.message)}</div>`;
+      delBtn.disabled = true;
+      copyBtn.disabled = true;
+    }
+  }
+
+  function render(){
+    const w = work || {};
+    const tags = (w.tags||[]).slice(0,12).map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('');
+    const url = w.mediaUrl || '';
+    const urlLower = url.toLowerCase();
+
+    // simple player heuristic
+    let playerHtml = '';
+    if(urlLower.match(/\.(mp3|m4a|wav|ogg)(\?|#|$)/)){
+      playerHtml = `<audio controls autoplay src="${escapeHtml(url)}"></audio>`;
+    }else if(urlLower.match(/\.(mp4|webm|mov)(\?|#|$)/)){
+      playerHtml = `<video controls autoplay src="${escapeHtml(url)}"></video>`;
+    }else{
+      playerHtml = `<div class="muted">Media URL:</div><div class="mono">${escapeHtml(url)}</div>
+        <div class="muted" style="margin-top:10px">Tip: if it ends with .mp3/.mp4 we can play it inline. Otherwise open it in a new tab.</div>
+        <div style="margin-top:10px"><a href="${escapeHtml(url)}" target="_blank" rel="noopener">Open media</a></div>`;
+    }
+
+    box.innerHTML = `
+      <div class="title">${escapeHtml(w.title || 'Untitled')}</div>
+      <div class="muted">${escapeHtml(w.desc || '')}</div>
+
+      <div class="meta">
+        ${tags}
+        <span class="muted" style="margin-left:auto;font-size:12px">${escapeHtml(fmtTime(w.updatedAt || w.createdAt))}</span>
+      </div>
+
+      <div class="player">${playerHtml}</div>
+      <div style="margin-top:14px" class="muted">
+        Visibility: <b>${escapeHtml(w.visibility || 'private')}</b>
+      </div>
+    `;
+  }
+
+  copyBtn.onclick = async ()=>{
+    if(!work || !work.mediaUrl) return;
+    try{
+      await navigator.clipboard.writeText(work.mediaUrl);
+      copyBtn.textContent = 'Copied!';
+      setTimeout(()=>copyBtn.textContent='Copy media URL', 900);
+    }catch(e){
+      alert('Copy failed. Here is the URL:\n\n' + work.mediaUrl);
+    }
+  };
+
+  delBtn.onclick = async ()=>{
+    if(!confirm('Delete this work? This cannot be undone.')) return;
+    try{
+      await api('/api/works/' + encodeURIComponent(id), { method:'DELETE' });
+      location.href = '/works/';
+    }catch(e){
+      alert('Delete failed: ' + e.message);
+    }
+  };
+
+  await load();
+})();
+</script>
+</body>
+</html>
