@@ -36,3 +36,8 @@ android/app/build/
 # === OS / Temp ===
 tmp/
 .cache/
+
+# Backups
+_bak/
+*.tgz
+*.tar.gz
