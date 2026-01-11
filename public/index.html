@@ -1,13 +1,23 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>CSS Studio</title>
-  <link rel="stylesheet" href="/public/styles.css"/>
-</head>
-<body>
-  <div id="app"></div>
-  <script src="/public/app.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>CSS Studio</title>
+    <link rel="stylesheet" href="/assets/app.css" />
+  </head>
+  <body>
+    <main id="stage" aria-label="CSS Studio orb">
+      <div id="orb" role="img" aria-label="CSS Studio orb">
+        <img id="imgA" src="/assets/a.webp" alt="orb a" decoding="async" fetchpriority="high" />
+        <img id="imgB" src="/assets/b.webp" alt="orb b" decoding="async" />
+      </div>
+
+      <!-- 只做调试显示，不影响UI -->
+      <div id="micBadge" class="badge" hidden>Mic: requesting…</div>
+    </main>
+
+    <script src="/assets/app.js" defer></script>
+  </body>
 </html>
