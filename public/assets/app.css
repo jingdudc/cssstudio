@@ -1,0 +1,107 @@
+/* public/assets/app.css — stable static homepage skin */
+
+:root {
+  --bg: #000;
+
+  /* Layout extremes (you emphasized "can hug edges") */
+  --css-logo-y: 50vh;
+  --css-slogan-y: 96vh;
+  --css-edge-pad: 0px;
+
+  /* Button (glass) */
+  --glass-bg: rgba(255,255,255,0.08);
+  --glass-brd: rgba(255,255,255,0.10);
+  --glass-txt: rgba(255,255,255,0.88);
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--glass-txt);
+  overflow: hidden;
+}
+
+/* Fullscreen stage */
+#stage {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+/* JS mounts #orbStage, but we also harden background */
+#orbStage {
+  background: var(--bg) !important;
+}
+
+/* Mic enable button (required for Safari prompt reliability) */
+#micButton {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  top: calc(12px + env(safe-area-inset-top));
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-brd);
+  background: var(--glass-bg);
+  color: var(--glass-txt);
+  font: 13px/1.1 system-ui, -apple-system, Segoe UI, Roboto, Arial;
+  letter-spacing: 0.2px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+  cursor: pointer;
+  z-index: 50;
+}
+
+#micButton:active {
+  transform: translateY(1px);
+}
+
+/* HUD badge */
+#hud {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  top: calc(54px + env(safe-area-inset-top));
+  z-index: 40;
+  pointer-events: none;
+}
+
+#micBadge {
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.82);
+  font: 12px/1.2 system-ui, -apple-system, Segoe UI, Roboto, Arial;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+}
+
+/* Future: logo/slogan areas with extreme limits (hug edges allowed) */
+#logoArea {
+  position: fixed;
+  left: 50%;
+  top: var(--css-logo-y);
+  transform: translate(-50%, -50%);
+  padding: var(--css-edge-pad);
+  z-index: 10;
+}
+
+#sloganArea {
+  position: fixed;
+  left: 50%;
+  top: var(--css-slogan-y);
+  transform: translate(-50%, -50%);
+  padding: var(--css-edge-pad);
+  z-index: 10;
+}
